@@ -4,9 +4,7 @@
 import argparse
 import importlib.util
 import json
-import os
 import re
-import shutil
 import stat
 import sys
 import tarfile
@@ -128,44 +126,9 @@ def main():
     check.add_argument("directory", type=Path)
     check.add_argument("version")
     check.add_argument("commit")
-    commands.add_parser("upload")
-    flatten = commands.add_parser("flatten")
-    flatten.add_argument("source", type=Path)
-    flatten.add_argument("directory", type=Path)
-    flatten.add_argument("version")
-    flatten.add_argument("commit")
     args = parser.parse_args()
     if args.action == "verify":
         verify(args.directory, args.version, args.commit)
-        return
-    if args.action == "flatten":
-        policy = json.loads((ROOT / ".github/release.json").read_text(encoding="utf-8"))
-        plan = {"release_tag": args.version, "rust": policy["publication"]["rust"]}
-        archives = controller.rust_deliverables(controller.Git(ROOT), plan, args.commit, args.source)
-        args.directory.mkdir(parents=True, exist_ok=True)
-        controller.require(not any(args.directory.iterdir()), "Flatten destination must be empty")
-        for archive in archives:
-            for source in (archive, archive.with_name(archive.name + ".sha256")):
-                shutil.copy2(source, args.directory / source.name)
-        verify(args.directory, args.version, args.commit)
-        return
-    if args.action == "upload":
-        # Product preflight has checked every retained byte and permissible
-        # starter. Revalidate the numbering commit before common asset upload.
-        controller.require(os.environ.get("GITHUB_REF") == "refs/heads/main", "Release requires main")
-        git, gh = controller.Git(ROOT), controller.GitHub()
-        plan = controller.checkout_plan(git)["publication"]
-        releases = [release for release in gh.pages("/releases") if release["tag_name"] == plan["release_tag"]]
-        controller.require(len(releases) == 1, "Expected one GitHub Release")
-        release = releases[0]
-        release_id = controller.checked_release_id(release, plan)
-        controller.require(
-            release.get("target_commitish") == os.environ["RELEASE_SHA"]
-            and release.get("prerelease") == plan["is_prerelease"]
-            and (not os.environ.get("RELEASE_ID") or str(release_id) == os.environ["RELEASE_ID"]),
-            "Release provenance differs from numbering plan",
-        )
-        controller.rust_asset(git, gh, release, plan, gh.pages(f"/releases/{release_id}/assets"))
         return
     # PR/local builds have no numbering commit. Reuse the exact common builder,
     # Cargo artifact selection, names, archive, checksum and native startup smoke.

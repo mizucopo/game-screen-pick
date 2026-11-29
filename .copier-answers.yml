@@ -1,4 +1,4 @@
-_commit: a728f53
+_commit: 78416da
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
@@ -7,13 +7,32 @@ project_name: game-screen-pick
 project_version: 1.19.4
 repo_template_policy_ruleset_source: false
 rust_cli_release_profile: default
+rust_quality_build_release: false
+rust_quality_ffmpeg: true
+rust_quality_gate: project
+rust_quality_locked: false
+rust_quality_unittest: false
 rust_release_targets:
 - x86_64-unknown-linux-gnu
 - x86_64-pc-windows-msvc
 - aarch64-pc-windows-msvc
 - aarch64-apple-darwin
+rust_release_verify_existing_script: ''
+rust_verified_distribution:
+    compatibility: linux-glibc-2.35-macos-14-static-msvc
+    license_check: scripts/check-license-supplements.sh
+    setup_posix: scripts/install-ci-ffmpeg.sh
+    setup_windows: scripts/install-ci-windows-tools.ps1
+    smoke_archive: scripts/build-distribution.sh
+    stage: scripts/stage-release.sh
+    verify_artifacts: scripts/distribution.py
+    windows_arm_repeat:
+        name: windows_media_cancellation_removes_partial_files_and_owned_descendants
+        target: media
+    windows_test: runtime_windows
 rust_version: 1.99.0
 use_chrome_extension: false
+use_dependabot_docker_compose: false
 use_dependabot_github_actions: true
 use_docker: false
 use_gh_actions_bandit: false
