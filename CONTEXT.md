@@ -5,7 +5,8 @@
 
 ## 責務と安全条件
 
-CLI/config/media、選定、cache/output、AI 接続の責務を分ける。
+配布中の CLI、開発中のデスクトップ画面、設定、media、選定、cache/output、AI 接続の責務を分ける。
+画面は利用者が選んだ入出力、送信先と対象、進捗、結果プレビューを扱い、解析と公開は Rust の処理に委ねる。
 Game Context 生成・画像評価・動画理解は [共通 OpenAI 互換 client](docs/ai-client.md) を使い、
 Strata／vLLM、model・推論レベルを設定で明示する。非対応 media を成功扱いしない。
 [Brave 検索](docs/brave-search.md) と [任意 runtime 管理](docs/technical-reference.md) は用途側に置く。

@@ -1,12 +1,7 @@
-use std::{
-    fs, io,
-    path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::{path::PathBuf, sync::atomic::AtomicBool};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, ColorChoice, Parser, Subcommand};
-use serde::Serialize;
 
 use crate::{
     config::Config,
@@ -296,135 +291,33 @@ fn validate(
     })
 }
 
-#[derive(Serialize)]
-struct ExtractionRecord {
-    source: String,
-    stream_index: usize,
-    frames: Vec<ExtractionFrame>,
-}
-
-#[derive(Serialize)]
-struct ExtractionFrame {
-    file: String,
-    requested_seconds: f64,
-    actual_seconds: f64,
-    width: u32,
-    height: u32,
-}
-
-struct NewOutput {
-    directory: PathBuf,
-    files: Vec<PathBuf>,
-    committed: bool,
-}
-
-impl Drop for NewOutput {
-    fn drop(&mut self) {
-        if !self.committed {
-            for path in &self.files {
-                let _ = fs::remove_file(path);
-            }
-            let _ = fs::remove_dir(&self.directory);
-        }
-    }
-}
-
 fn extract(args: ExtractArgs, cancelled: &AtomicBool) -> std::result::Result<(), CliError> {
-    let input = checked_path(&args.input_video).map_err(CliError::input)?;
-    let output = checked_path(&args.output_directory).map_err(CliError::input)?;
-    if !input.is_file() || input.file_name().and_then(|name| name.to_str()).is_none() {
-        return Err(CliError::input(anyhow::anyhow!(
-            "extract requires an existing regular video with a UTF-8 filename"
-        )));
-    }
-    if output.exists() || output.parent().is_none_or(|parent| !parent.is_dir()) {
-        return Err(CliError::input(anyhow::anyhow!(
-            "extract requires a new output directory with an existing parent"
-        )));
-    }
-    let tools = MediaTools::default();
-    let video = tools
-        .probe(&input, cancelled)
-        .map_err(CliError::processing)?;
-    if args.at > video.duration_seconds {
-        return Err(CliError::input(anyhow::anyhow!(
-            "requested extraction time exceeds the video's valid duration"
-        )));
-    }
-    let result = (|| -> Result<()> {
-        let frames = match args.context_seconds {
-            Some(interval) => tools
-                .extract_context(&video, args.at, interval, cancelled)?
-                .into_iter()
-                .collect::<Vec<_>>(),
-            None => vec![tools.extract(&video, args.at, cancelled)?],
-        };
-        if cancelled.load(Ordering::Relaxed) {
-            bail!("extraction interrupted");
-        }
-        fs::create_dir(&output).context("cannot exclusively create extraction output directory")?;
-        let mut owned = NewOutput {
-            directory: output.clone(),
-            files: Vec::new(),
-            committed: false,
-        };
-        let names = if frames.len() == 3 {
-            vec!["before.png", "frame.png", "after.png"]
+    let record = crate::extraction::extract(
+        &args.input_video,
+        &args.output_directory,
+        args.at,
+        args.context_seconds,
+        &MediaTools::default(),
+        cancelled,
+    )
+    .map_err(|error| {
+        if error.is::<crate::extraction::InvalidRequest>() {
+            CliError::input(error)
         } else {
-            vec!["frame.png"]
-        };
-        let mut record = ExtractionRecord {
-            source: input
-                .file_name()
-                .and_then(|n| n.to_str())
-                .context("UTF-8 video filename required")?
-                .to_owned(),
-            stream_index: video.stream_index as usize,
-            frames: Vec::new(),
-        };
-        for (frame, name) in frames.iter().zip(names) {
-            if cancelled.load(Ordering::Relaxed) {
-                bail!("extraction interrupted");
-            }
-            let path = output.join(name);
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)?;
-            owned.files.push(path);
-            io::copy(&mut fs::File::open(frame.path())?, &mut file)?;
-            record.frames.push(ExtractionFrame {
-                file: name.to_owned(),
-                requested_seconds: frame.requested_seconds,
-                actual_seconds: frame.actual_seconds,
-                width: frame.width,
-                height: frame.height,
-            });
+            CliError::processing(error)
         }
-        let path = output.join("extraction.json");
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
-        owned.files.push(path);
-        serde_json::to_writer_pretty(file, &record)?;
-        if cancelled.load(Ordering::Relaxed) {
-            bail!("extraction interrupted");
-        }
-        owned.committed = true;
-        eprintln!(
-            "extract: complete {}/{} original frame(s); timings recorded in extraction.json",
-            frames.len(),
-            frames.len()
-        );
-        Ok(())
-    })();
-    result.map_err(CliError::processing)
+    })?;
+    eprintln!(
+        "extract: complete {0}/{0} original frame(s); timings recorded in extraction.json",
+        record.frames.len()
+    );
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io;
 
     #[test]
     fn preparation_preserves_operational_context_through_error_chain() {

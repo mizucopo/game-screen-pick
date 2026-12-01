@@ -1784,3 +1784,115 @@ fn unconfirmed_search_and_unowned_output_fail_before_all_external_operations() {
         b"preserve user file"
     );
 }
+
+#[test]
+fn desktop_preflight_and_cache_only_preserve_cli_owned_output() {
+    use game_screen_pick::{
+        desktop::{Profile, SelectionRequest},
+        workflow::Stage,
+    };
+    use std::sync::atomic::AtomicBool;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let ai = ai();
+    let brave = brave();
+    setup(&root, &ai, &brave, "semantic_video", true);
+    let config_path = root.join("config.toml");
+    let source = fs::read_to_string(&config_path).unwrap().replace(
+        "backend = \"vllm\"",
+        "backend = \"vllm\"\napi_key = \"desktop-test-secret\"",
+    );
+    fs::write(&config_path, source).unwrap();
+    let profile = serde_json::to_string(&Profile::load(&config_path).unwrap()).unwrap();
+    assert!(!profile.contains("desktop-test-secret"));
+    assert!(!profile.contains("search-secret"));
+
+    let request = |cache_only| {
+        serde_json::from_value::<SelectionRequest>(json!({
+            "input_directory": root.join("input"),
+            "output_directory": root.join("output"),
+            "config_path": config_path,
+            "count": 2,
+            "method": "semantic_video",
+            "game_mode": "title",
+            "game_text": "Example Game",
+            "cache_only": cache_only,
+            "connection": {
+                "backend": "vllm",
+                "base_url": format!("{}/v1", ai.url),
+                "model": "fixture-vision",
+                "inference_level": "none",
+                "timeout_seconds": 10,
+                "cache_revision": "fixture-v1",
+            },
+        }))
+        .unwrap()
+    };
+    let (prepared, preflight) = request(false).prepare().unwrap();
+    let plan = serde_json::to_value(preflight).unwrap();
+    assert_eq!(plan["input_files"], json!(["blocks.mkv"]));
+    assert_eq!(
+        plan["transfers"][0]["destination"],
+        format!("{}/res/v1/web/search", brave.url)
+    );
+    assert_eq!(
+        plan["transfers"][1]["destination"],
+        format!("{}/v1", ai.url)
+    );
+    assert_eq!((ai.calls(), brave.calls()), (0, 0));
+    assert!(!root.join("output").exists());
+    assert!(!root.join(".gsp-output-locks").exists());
+    assert!(!root.join(".game-screen-pick-cache").exists());
+
+    let extra_video = root.join("input/new-video.mkv");
+    fs::write(&extra_video, b"changed between confirmation and run").unwrap();
+    assert!(prepared.run(&AtomicBool::new(false), &|_| {}).is_err());
+    assert_eq!((ai.calls(), brave.calls()), (0, 0));
+    assert!(!root.join(".gsp-output-locks").exists());
+    fs::remove_file(extra_video).unwrap();
+
+    require_success(&invoke(&root, true, false, false));
+    let counts = (ai.calls(), brave.calls());
+    let before = completed_files(&root);
+    let (prepared, preflight) = request(true).prepare().unwrap();
+    assert_eq!(
+        serde_json::to_value(preflight).unwrap()["transfers"],
+        json!([])
+    );
+    let completed = AtomicBool::new(false);
+    let result = prepared
+        .run(&AtomicBool::new(false), &|update| {
+            if matches!(update.stage, Stage::Complete) {
+                completed.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        })
+        .unwrap();
+    let frames = serde_json::to_value(&result).unwrap();
+    let frames = frames["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 2);
+    assert_eq!(frames[0]["source"], "blocks.mkv");
+    assert!(
+        frames[0]["reason"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty())
+    );
+    let file = frames[0]["file"].as_str().unwrap();
+    assert!(
+        result
+            .preview(file, 300)
+            .unwrap()
+            .starts_with("data:image/jpeg;base64,")
+    );
+    assert!(result.preview("../config.toml", 300).is_err());
+    assert_eq!((ai.calls(), brave.calls()), counts);
+    assert_eq!(completed_files(&root), before);
+    assert!(completed.load(std::sync::atomic::Ordering::Relaxed));
+    let other_file = frames[1]["file"].as_str().unwrap();
+    fs::copy(
+        root.join("output").join(other_file),
+        root.join("output").join(file),
+    )
+    .unwrap();
+    assert!(result.preview(file, 300).is_err());
+}

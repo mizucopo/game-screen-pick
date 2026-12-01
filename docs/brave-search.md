@@ -1,6 +1,7 @@
 # Brave 検索と Game Context
 
-`--game-title` の Context 生成は固定の Brave Web Search を使い、取得した根拠を共通 OpenAI 互換 client に渡す。
+CLI の `--game-title` と GUI プレビューの「ゲーム名から検索」は、固定の Brave Web Search を使う。
+取得した根拠を共通 OpenAI 互換 client に渡して Context を生成する。
 ゲームの同定、ジャンル、進行構造、代表的な画面、選定上の優先事項、参照 URL を JSON にまとめる。
 同名作品の混同、曖昧な同定、未解決の矛盾、検索根拠にない参照 URL は成功扱いしない。
 必要項目を `unknown` / `情報不足` や「提供された根拠から特定できない」等の明示的な欠落文で埋めた応答も拒否する。
@@ -27,10 +28,10 @@ JSON と mock の合格は、実モデルの画像・動画理解や生成内容
 保存は既定で `false`。保存権の確認がない場合、検索・生成を一時的に行うための権利宣言だけでは保存を有効にできない。
 未確認の quota または生成用途の宣言は、タイトル指定の実行を外部操作前に停止する。
 Context 直接指定は Brave を利用しないので、未確認の Brave 設定を残していても利用できる。
-本 CLI は契約の変更、paid plan の申込、billing 設定変更をしない。
 
 ## 設定
 
+GUI プレビューでは「接続設定・詳細設定」で適用契約を入力するか、Brave の契約を記載した TOML を読み込む。
 `[brave]` は任意の section。未知の key、文字列の boolean / 数値、範囲外値を拒否する。
 キーは `api_key`、省略時は `GAME_SCREEN_PICK_BRAVE_API_KEY`。Debug、cache identity、診断にはキーを含めない。
 以下は設定名を示す未確認の例であり、そのまま検索を許可する設定ではない。

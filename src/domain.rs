@@ -1,8 +1,10 @@
 use std::fmt;
 
 use anyhow::{Result, bail};
+use serde::Deserialize;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
 pub enum SelectionMethod {
     SampledFrames,
     SemanticVideo,

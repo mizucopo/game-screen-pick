@@ -5,6 +5,10 @@
 実 backend/model の能力、実録画の選定品質、Brave の適用契約と live 接続、Human Review は未検証です。
 合成素材と固定応答の成功でこれらを確認済みとは扱いません。[検証状況](docs/verification.md) を参照してください。
 
+## デスクトップ版の開発
+
+Rust＋Tauri のデスクトップ版を開発しています。配布中の CLI は以下の手順で利用できます。開発中の画面の使い方と、設定・成果物・キャッシュ・Homebrew Formula からの移行手順は [GUI プレビュー](docs/technical-reference.md#gui-プレビュー) にあります。
+
 ## 配布 binary の配置
 
 配布対象は Windows x64 / ARM64、Apple Silicon macOS、Linux x86_64 GNU です。

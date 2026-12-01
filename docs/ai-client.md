@@ -3,7 +3,7 @@
 `ai::OpenAiClient` は Game Context・一次／二次画像評価・動画理解に共有する同期 JSON 呼出境界です。
 `JsonRequest` の prompt・JSON Schema・順序付き content を `POST <base_url>/chat/completions` へ送り、
 アプリで schema を検証してから caller の用途検証を呼びます。custom service prefix と percent encoding を保持します。
-`inference` が用途別 prompt と画像／動画の検証を担当し、`workflow` が通常 CLI・cache・公開へ接続します。
+`inference` が用途別 prompt と画像／動画の検証を担当し、`workflow` が CLI と開発中のデスクトップ画面を cache・公開へ接続します。
 Brave の固定検索と契約は [検索契約](brave-search.md)、任意 runtime は [設定・実行](technical-reference.md) を参照してください。
 
 ## 設定と capability の区別

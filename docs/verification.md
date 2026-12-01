@@ -39,14 +39,51 @@ GSP_QA_DIR=/absolute/path/to/empty-synthetic-qa sh tests/check.sh
 
 ## repo-template の適用範囲
 
-共通のリリース制御スクリプトと Copier 管理項目の変更検査を repo-template から取り込みます。
-Rust のバージョンは既存の `rust-toolchain.toml` に合わせ、アプリ・依存のバージョンは変更しません。
+CLI の PR・リリース配布は、repo-template の証跡付き Rust 配布を使う。
+製品フックが FFmpeg／FFprobe の準備、配布前のライセンス検査、成果物を展開したスモーク、
+Windows ARM64 の中断回帰、全対象のアーカイブを突き合わせる来歴検証を担当する。
+[配布と公開](release.md)
 
-PR・リリースの配布ジョブは製品固有のまま維持します。共通のネイティブ PR プロファイルでは、
-Ubuntu 22.04 と macOS 15 の配布ビルド runner、FFmpeg／FFprobe を使う回帰テスト、
-Windows ARM64 の中断回帰の反復、固定ランタイムとの互換性と配布前ライセンス検査、
-全ターゲットのアーカイブを突き合わせる来歴検証を同じ手順で維持できません。
-共通化するときは、既存のチェック・成果物と配布／再実行時の検証を維持できるよう、先に repo-template 側を更新します。
+## GUI プレビューの確認
+
+CLI の配布検証と GUI プレビューのビルド・起動は別に記録する。
+repo-template の現行 Tauri 配布設定が選べる対象は macOS ARM64 と Windows x64／ARM64 の 3 つで、現行 CLI の証跡付き配布設定は単独 Rust Release 用である。
+4 対象の配布と製品のスモーク検証を共通テンプレートで維持できる段階で、CLI の配布入口を GUI に切り替える。[repo-template #282](https://github.com/mizucopo/repo-template/issues/282)
+
+開発環境には、OS に応じて Xcode Command Line Tools、MSVC と WebView2、または WebKitGTK 4.1 などを用意する。[Tauri の開発環境](https://v2.tauri.app/start/prerequisites/)
+リポジトリのルートから GUI をビルド・起動する。
+
+```sh
+cargo run --locked --manifest-path src-tauri/Cargo.toml
+```
+
+OS／CPU ごとにビルド結果と WebView の起動結果を記録する。ウィンドウを起動できるセッションで、ビルドした GUI の実行ファイルをスモークに渡す。
+スモークは埋め込んだ画面の JavaScript が起動後にアプリへ応答するまで確認する。
+
+```sh
+cargo build --locked --manifest-path src-tauri/Cargo.toml
+python3 -I tests/gui-launch.py src-tauri/target/debug/game-screen-pick
+```
+
+Windows では GUI のファイル名を `game-screen-pick.exe` とする。Linux のヘッドレス環境ではスモークを `xvfb-run -a` 経由で実行できる。
+
+| 対象 | GUI の確認状況 |
+| --- | --- |
+| macOS Apple Silicon | 開発ビルドと WebView の起動スモークが成功 |
+| Windows x64 | ビルドと起動は未確認 |
+| Windows ARM64 | ビルドと起動は未確認 |
+| Linux x86_64 | ビルドと起動は未確認 |
+
+`desktop_preflight_and_cache_only_preserve_cli_owned_output` は、事前確認の無通信・無書き込み、
+確認後に追加された録画の拒否、旧 CLI の完成成果物の再利用、画像プレビューと差し替え検出を検証する。
+
+GUI プレビューを起動したら、[画面の使い方](technical-reference.md#gui-プレビュー) に沿って次を確認する。
+
+- フォルダや録画を OS のダイアログで選べる。事前確認で不正な設定または出力先を指摘し、通信や書き込みが発生しない。
+- 選定の確認画面に送信先と対象が表示される。キャンセルで処理が始まらず、開始後には進捗と失敗理由が確認できる。
+- 合成録画と固定応答で選定し、画像、元動画名、時刻、選定理由が実際のファイルやレポートと一致する。出力フォルダを開ける。
+- 時刻指定の抽出を AI 接続なしで行い、出力の PNG と要求時刻・実時刻を照合する。
+- 旧 CLI の設定・成果物・キャッシュを使って、再開・完成結果の再利用と、編集済み出力の拒否を確認する。
 
 ## 計測の意味
 
