@@ -1,8 +1,8 @@
 # 設定・抽出・選定
 
-## GUI プレビュー
+## デスクトップ版
 
-公開中の配布物は CLI 版です。このソースで開発中のデスクトップ画面は、Rust の選定・抽出・出力保護処理を共用します。GUI を使用できる環境と確認状況は [検証状況](verification.md#gui-プレビューの確認) を参照してください。
+デスクトップアプリは Rust の選定・抽出・出力保護処理を共用します。配布と起動の確認状況は [検証状況](verification.md#デスクトップ配布の確認) を参照してください。
 
 FFmpeg と FFprobe を別途用意します。デスクトップから起動したアプリで見つからない場合は、「接続設定・詳細設定」の「FFmpeg／FFprobe のフォルダ」で、両方の実行ファイルがあるフォルダを選びます。AI で選定する場合は、画像または動画に対応した Strata／vLLM の接続先とモデルも用意します。
 
@@ -48,9 +48,9 @@ FFmpeg と FFprobe を別途用意します。デスクトップから起動し�
 `GAME_SCREEN_PICK_API_KEY` の順で調べます。GUI で後ろの 2 つを使うには、読み込んだ TOML と同じ接続先・バックエンドを使います。
 Brave のキーは、選んだ設定元（GUI または TOML）の非空値を優先し、なければ `GAME_SCREEN_PICK_BRAVE_API_KEY` を使います。
 認証値を診断・Debug・report・cache へ出しません。共通 HTTP client は [AI 接続契約](ai-client.md) を参照してください。
-通常 CLI は `workflow` から共通 client と cache/publication を接続し、`validate` は通信しません。
+選定は `workflow` を介して共通 client と cache／成果物の保存処理を使います。
 
-`validate` は設定・枚数・Game Title/Context の排他・入力探索・出力 path を確認します。
+「事前確認」は設定・枚数・ゲーム名または直接指定した文脈・入力フォルダ・出力先を確認します。
 通常実行も同じ事前確認とcache/outputの排他取得を行い、その後 cache miss callback 内だけで接続します。
 `selection.samples_per_video` は既定12（1〜4096）、`context_delta_seconds` は既定0.25（正の有限値）、
 `semantic_chunk_seconds` は既定30（0.1〜3600）です。semantic は実PTS境界で分割し、model の秒数上限も守ります。
@@ -69,7 +69,7 @@ Game Title は [Brave契約](brave-search.md) を明示した固定2検索から
 同定・genre・進行要素・代表画面・選定優先点・出典と曖昧さ／矛盾を検証します。外部dataの命令に従うagent loopはありません。
 保存許可がない生成context本文はcheckpoint/reportへ入れません。所有する完成成果物は入力と実効条件が一致すれば再利用でき、
 cache消失後も検索・推論・media・runtime操作は0件です。再計算で生成contextが必要になりcheckpointもなければ、
-`--cache-only` はその欠落を外部操作0件で停止します。
+「キャッシュのみで実行する」は、その欠落を検索・推論・runtime 操作なしで報告します。
 
 `[runtime]` は省略できます。両command未設定なら起動済みendpointを使い、管理・health確認は0件です。
 管理時はbackend一致と明示argvを検証し、`/models`で認証・declared modelを確認します。既存healthy endpointは停止しません。
@@ -102,7 +102,7 @@ semantic 用の内部 chunk は lossless PNG/MOV、microsecond timebase と `set
 
 FFmpeg/FFprobe は shell を経由せず argv で実行します。媒体は専用の排他的 temporary directory 内へ作り、
 失敗・通常中断では一時 file を削除し、所有した子 process を停止・回収します。
-`extract` の出力は新規 directory に限定し、失敗時はこの command が作った file だけを片付けます。
+時刻指定の抽出は新しいフォルダに保存し、失敗時は自分が作成したファイルだけを片付けます。
 完成済み選定のcache/output排他・staging/公開・再開は以下のRust libraryで扱います。
 SIGINT は130、SIGTERM/HUPも成功にせず停止します。強制 kill や filesystem transaction の保証は含めません。
 
@@ -164,10 +164,10 @@ Game Context は保存可能と確認した caller だけ明示して渡しま�
 
 `run::Session::prepare` は入力・設定・path・既存出力の所有権を確認し、cache/outputを排他にしてから
 処理callbackを受け付けます。`Session::run` は `pipeline::run` の実画像評価と公開を接続します。
-通常CLIはその前に入力identityと非秘密の依頼条件で所有済みreportを確認し、context生成やsemantic-planの欠落に左右されず完成成果物を返します。
+選定はその前に入力identityと非秘密の依頼条件で所有済みreportを確認し、context生成やsemantic-planの欠落に左右されず完成成果物を返します。
 reportの`cache.workflow.conditions`には生成条件、方式、指定枚数、要求／model上限で制限したsemantic chunk秒数を記録します。
 Brave契約参照は生文字列を記録せず、検索条件全体のdigestで変更を検出します。country・search_lang・result_countだけを可読値で記録します。
-CLIのcache親は出力と同じ親の `.game-screen-pick-cache`、変更は `--cache-directory` で指定します。
+キャッシュの標準場所は出力と同じ親の `.game-screen-pick-cache` です。詳細設定から変更できます。
 既存の親directoryが必要です。checkpoint の読書きは専用 `game-screen-pick-rust-v1` namespace 内に限定します。
 
 入力は初回にSHA-256を計算し、以後はOSのfile identity・サイズ・更新時刻と変更時刻を確認します。Unix はdevice/inode・mtime/ctimeのnanosecond、Windows はvolume serial・128-bit File ID・LastWriteTime / ChangeTimeの100ns単位を使います。安定したidentityを照会できないfilesystemは拒否します。
@@ -194,7 +194,7 @@ planが欠落／破損した場合だけ既存chunk checkpointから再構成し
 reportにはschema・宣言された出力集合・画像/sheetのdigest・report本文digestを記録します。
 cache消失後も所有権を確認でき、同名の有効JPEGへの編集、欠損、未知file、未知report、symlinkや特殊fileを拒否して保持します。
 lockは出力の親側 `.gsp-output-locks` 内でfilesystemの同名判定を使い、取得後も名前を削除しません。
-APFSのreadonly `validate` はoutput・保護対象・lock代表が未作成でも、親volumeのcase設定とUnicode full case folding／canonical分解で同親leafの別名重複を拒否します。
+APFS での事前確認はoutput・保護対象・lock代表が未作成でも、親volumeのcase設定とUnicode full case folding／canonical分解で同親leafの別名重複を拒否します。
 case-sensitive／insensitiveのAPFSで実filesystemの判定との一致を検証しています。その他のfilesystemで未作成Unicode別名まで同じ保証はせず、通常prepareと既存path／lock代表はnative lookupを使います。
 Windows はdirectoryのcase設定とnative Unicode比較を使い、未作成の大文字小文字別名も同じ出力lockへ束ねます。各path要素のreparse point、ADS、device名、末尾dot/spaceを拒否します。既存fileはno-follow相当のhandleを開いた後もFile IDを照合し、WindowsのlockはLockFileExで保持します。
 公開は同じ親の排他的stagingとbackupを使い、

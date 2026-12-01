@@ -1,7 +1,6 @@
 pub mod ai;
 pub mod brave;
 pub mod cache;
-pub mod cli;
 pub mod config;
 pub mod contact_sheet;
 pub mod desktop;

@@ -35,10 +35,10 @@ impl GameInput {
                 Ok(Self::Context(context.trim().to_owned()))
             }
             (Some(_), Some(_)) => {
-                bail!("specify exactly one of --game-title and --game-context")
+                bail!("specify exactly one of the game title and direct game context")
             }
-            (None, None) => bail!("specify --game-title or --game-context"),
-            _ => bail!("--game-title and --game-context must not be blank"),
+            (None, None) => bail!("specify the game title or direct game context"),
+            _ => bail!("game title and direct game context must not be blank"),
         }
     }
 }

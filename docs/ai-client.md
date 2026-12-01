@@ -3,7 +3,7 @@
 `ai::OpenAiClient` は Game Context・一次／二次画像評価・動画理解に共有する同期 JSON 呼出境界です。
 `JsonRequest` の prompt・JSON Schema・順序付き content を `POST <base_url>/chat/completions` へ送り、
 アプリで schema を検証してから caller の用途検証を呼びます。custom service prefix と percent encoding を保持します。
-`inference` が用途別 prompt と画像／動画の検証を担当し、`workflow` が CLI と開発中のデスクトップ画面を cache・公開へ接続します。
+`inference` が用途別 prompt と画像／動画の検証を担当し、`workflow` が デスクトップ画面を cache・公開へ接続します。
 Brave の固定検索と契約は [検索契約](brave-search.md)、任意 runtime は [設定・実行](technical-reference.md) を参照してください。
 
 ## 設定と capability の区別
@@ -77,7 +77,7 @@ API key を serialization に含めず、config の Debug では redact しま�
 
 `tests/ai_contract.rs` は loopback HTTP の wire/mock 契約、`tests/ai_settings.rs` は設定と cache 条件を確認します。
 `tests/inference.rs` は用途の実 bytes・ID・前後順序・source時刻、`tests/workflow.rs` は両方式の
-直接／生成 context と通常 CLI の cold/warm/cache-only を固定 HTTP 応答で確認します。
+直接／生成 context と通常選定の cold/warm/cache-only を固定 HTTP 応答で確認します。
 既存の media／選定／cache／出力保護試験と共に `sh tests/check.sh` で実行します。
 合成画像・動画の bytes が request に保持されても、mock が画像を読んだ／動画を理解した証明にはなりません。
 
@@ -93,5 +93,5 @@ API key を serialization に含めず、config の Debug では redact しま�
 vision encoder/projector、推論形式、解像度・画像／動画frame数・token/context上限、合成素材と応答、
 実 model の画像／動画の理解結果を記録します。`/models` の一覧だけで対応済みにせず、両動画経路の確認前に
 全フロー切替完了としません。Strata動画未対応が続く場合は停止条件として明示し、必要な対応方針を別途確認します。
-通常 CLI の用途接続は実装済みですが、実モデルへの接続先・model・認証・vision構成の情報が未提供のため、
+通常選定の用途接続は実装済みですが、実モデルへの接続先・model・認証・vision構成の情報が未提供のため、
 実 server/model の能力確認は未実施です。[実録画と画像評価](verification.md#未実施の実モデルと画像評価) と共に記録してください。

@@ -2,18 +2,13 @@
 
 ゲーム録画からブログ用の画像を指定枚数選び、画像・一覧・根拠を一緒に確認できることを合格条件とする。
 この仕様とソース checkout の `tests/fixtures/README.md` にある入力素材を Rust テストへ接続する。
-archive の検証には `BUILD-INFO.json` の `commit` と同じソースを使う。
-検証素材の確認だけでは CLI や実 model の品質が合格したことにはならない。
+配布 ZIP の検証では、アプリのネイティブビルド、展開、WebView の応答を確認する。
+固定応答と合成素材の検証範囲は [検証状況](verification.md) に記載する。
 
-## 入力と CLI
+## 入力とデスクトップ操作
 
-```text
-game-screen-pick --config config.toml --count 2 \
-  --game-context "探索・戦闘・会話の見やすい場面を選ぶ" INPUT_DIRECTORY OUTPUT_DIRECTORY
-```
-
-- `--config`、`--count`（1〜999）、入力・出力 directory は必須。
-  `--game-title` と非空の `--game-context` はどちらか一つを指定する。`--help`／`--version` は処理しない。
+- 入力・出力フォルダ、枚数（1〜999）、解析方式、非空のゲームの文脈を選定前に設定する。
+  文脈は入力またはゲーム名検索で指定する。
 - TOML は `[selection] method = "sampled_frames" | "semantic_video"` と `[ai]` を基本とする。
   `[ai]` は `backend`（`strata`／`vllm`）、`base_url`、`model`、`inference_level`、
   `timeout_seconds`、`cache_revision` を明示必須とする。認証は非空 `api_key` 優先、
@@ -27,14 +22,10 @@ game-screen-pick --config config.toml --count 2 \
   時刻は、その stream の最初の有効 PTS を 0 秒とした動画内秒数。
   report には要求時刻と実際に抽出した時刻を区別する。start offset、端点、VFR は frame の有効 PTS で照合する。
   抽出の内容・向き・寸法を既知の入力 recipe と直接比較し、選定や cache の試験で代用しない。
-- 終了 code は `0`＝全成果物の公開・検証完了（または help/version）、`2`＝引数・設定・入力の誤り、
-  `1`＝処理失敗・候補不足・非対応経路、`130`＝通常の SIGINT 中断。
-  中断以外の signal は成功扱いしない。未実装経路は `1` で理由を示す。
-- 基盤の診断 command `validate` は外部呼出・書込なしの事前確認、`extract` は元 frame/context と
-  出典・要求／実時刻 JSON のみを新規 directory に作る。各診断の完了は `0` とし、
-  選定・AI・cache・成果物セットの完成を意味しない。通常選定は未実装部分があれば `1` で停止する。
-- stderr の進捗は方式、工程、完了／予定数、追補理由、cache 再利用、失敗と復旧方法が分かること。
-  動的文字列を安全に表示し、認証値・HTTP header/body の秘密情報を表示しない。
+- 「事前確認」は外部呼び出しと書き込みを行わず、設定と入出力の問題を表示する。
+- 選定を始める前に送信対象と送信先を表示する。処理段階、取得できる進捗、失敗時の理由を画面に示す。
+  認証値や HTTP header／body の秘密情報は表示しない。
+- 「時刻指定の抽出」は選定と独立して対象フレームを原寸で保存し、元動画、要求時刻、実時刻を記録する。
 
 ## 成果物
 

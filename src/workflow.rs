@@ -121,37 +121,7 @@ pub fn run(
     tools: &MediaTools,
     cancelled: &AtomicBool,
 ) -> Result<RuntimeCompletion<RunOutcome>> {
-    run_with_progress(
-        session,
-        config,
-        request,
-        tools,
-        cancelled,
-        &|progress| match progress.stage {
-            Stage::VideoAnalysis => {
-                if let Some(current) = progress.current {
-                    eprintln!(
-                        "semantic_video: chunk {} (checkpoint reuse or inference)",
-                        current + 1
-                    );
-                }
-            }
-            Stage::PrimaryAssessment | Stage::SecondaryAssessment => {
-                let phase = if matches!(progress.stage, Stage::PrimaryAssessment) {
-                    "Primary"
-                } else {
-                    "Secondary"
-                };
-                if let Some(total) = progress.total {
-                    eprintln!(
-                        "{}: {phase} assessment, {total} candidates",
-                        config.selection.method
-                    );
-                }
-            }
-            _ => {}
-        },
-    )
+    run_with_progress(session, config, request, tools, cancelled, &|_| {})
 }
 
 pub fn run_with_progress(
@@ -207,7 +177,7 @@ pub fn run_with_progress(
             }
             GameInput::Title(title) => {
                 brave::validate_title(title)?;
-                let search = config.brave.as_ref().context("--game-title requires an explicit Brave search contract; use --game-context or configure [brave]")?;
+                let search = config.brave.as_ref().context("game-name search requires an explicit Brave search contract; enter game context directly or configure Brave")?;
                 search.validate_search_contract()?;
                 json!({"kind":"generated","title_digest":crate::storage::sha256(title.as_bytes()),
                     "search_conditions_digest":crate::storage::sha256(search.search_conditions()?.as_bytes()),
@@ -241,7 +211,7 @@ pub fn run_with_progress(
                 (ResolvedGameContext::direct(text), true)
             }
             GameInput::Title(title) => {
-                let search = config.brave.as_ref().context("--game-title requires an explicit Brave search contract; use --game-context or configure [brave]")?;
+                let search = config.brave.as_ref().context("game-name search requires an explicit Brave search contract; enter game context directly or configure Brave")?;
                 search.validate_search_contract()?;
                 let conditions = config.ai.cache_conditions(
                     brave::CONTEXT_PROMPT_REVISION,

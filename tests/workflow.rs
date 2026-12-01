@@ -21,44 +21,32 @@ mod evidence;
 #[path = "support/process_helper.rs"]
 mod process_helper;
 
-const BINARY: &str = env!("CARGO_BIN_EXE_game-screen-pick");
+#[path = "support/workflow_process.rs"]
+mod workflow_process;
 
 fn fixture(name: &str) -> std::path::PathBuf {
-    std::env::var_os("GSP_ARTIFACT_FIXTURES")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"))
-        .join("videos")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/videos")
         .join(name)
 }
 
-fn binary_command(root: &Path) -> Command {
-    let mut command = if let Some(binary) = std::env::var_os("GSP_ARTIFACT_BINARY") {
-        assert!(Path::new(&binary).is_absolute());
-        let mut command = Command::new(binary);
-        // The harness uses development tools; the unpacked CLI gets only its
-        // declared video tools, a fresh home, and a directory without sources.
-        command
-            .env_clear()
-            .env("PATH", std::env::var_os("GSP_ARTIFACT_TOOLS").unwrap());
-        command.env("HOME", root).env("TMPDIR", root);
-        #[cfg(windows)]
-        {
-            for name in ["SYSTEMROOT", "WINDIR"] {
-                if let Some(value) = std::env::var_os(name) {
-                    command.env(name, value);
-                }
-            }
-            command
-                .env("USERPROFILE", root)
-                .env("TEMP", root)
-                .env("TMP", root);
-        }
-        command
-    } else {
-        Command::new(BINARY)
-    };
-    command.current_dir(root);
-    command
+fn workflow_command(
+    root: &Path,
+    generated: bool,
+    game: &str,
+    count: usize,
+    cache_only: bool,
+) -> Command {
+    workflow_process::command(
+        root,
+        workflow_process::Case {
+            generated,
+            game: game.to_owned(),
+            count,
+            cache_only,
+            preflight: false,
+        },
+    )
 }
 
 struct Server {
@@ -340,29 +328,12 @@ fn invoke_count(
     tools_path: Option<&Path>,
     count: usize,
 ) -> std::process::Output {
-    let mut command = binary_command(root);
-    command.env_remove("GAME_SCREEN_PICK_BRAVE_API_KEY");
-    command.args([
-        "--config",
-        "config.toml",
-        "--count",
-        &count.to_string(),
-        if generated {
-            "--game-title"
-        } else {
-            "--game-context"
-        },
-        if generated {
-            "Example Game"
-        } else {
-            "Pick clear colored gameplay blocks"
-        },
-        "input",
-        "output",
-    ]);
-    if cache_only {
-        command.arg("--cache-only");
-    }
+    let game = if generated {
+        "Example Game"
+    } else {
+        "Pick clear colored gameplay blocks"
+    };
+    let mut command = workflow_command(root, generated, game, count, cache_only);
     if let Some(path) = tools_path {
         command.env("PATH", path);
     }
@@ -512,108 +483,28 @@ fn require_success(output: &std::process::Output) -> Value {
         String::from_utf8_lossy(&output.stderr)
             .lines()
             .find_map(|line| line.strip_prefix("metrics: "))
-            .expect("successful CLI emits measurements"),
+            .expect("successful workflow emits measurements"),
     )
     .unwrap()
 }
 
 #[test]
-fn cli_help_version_validation_extraction_and_unowned_output() {
+fn desktop_extraction_matches_fixture_and_selection_keeps_unowned_output() {
+    use game_screen_pick::desktop::ExtractRequest;
+
     let root = tempfile::tempdir().unwrap();
-    for arguments in [["--help"], ["--version"]] {
-        let output = binary_command(root.path())
-            .env("PATH", "")
-            .args(arguments)
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        let text = String::from_utf8(output.stdout).unwrap();
-        if arguments == ["--version"] {
-            assert_eq!(
-                text.trim(),
-                concat!("game-screen-pick ", env!("CARGO_PKG_VERSION"))
-            );
-        } else {
-            assert!(text.contains("--config") && text.contains("--game-context"));
-        }
-    }
+    let root_path = root.path().canonicalize().unwrap();
     let ai = evidence_ai();
     let brave = brave();
-    setup(root.path(), &ai, &brave, "sampled_frames", true);
-    let arguments = [
-        "validate",
-        "--config",
-        "config.toml",
-        "--count",
-        "2",
-        "--game-context",
-        "Pick colored gameplay blocks",
-        "input",
-        "output",
-    ];
-    let valid = binary_command(root.path())
-        .env("PATH", "")
-        .args(arguments)
-        .output()
-        .unwrap();
-    assert!(
-        valid.status.success(),
-        "{}",
-        String::from_utf8_lossy(&valid.stderr)
-    );
-    assert!(!root.path().join("output").exists());
-    let original = fs::read(root.path().join("config.toml")).unwrap();
-    let example = if let Some(binary) = std::env::var_os("GSP_ARTIFACT_BINARY") {
-        fs::read(
-            Path::new(&binary)
-                .parent()
-                .unwrap()
-                .join("config.example.toml"),
-        )
-        .unwrap()
-    } else {
-        include_bytes!("../config.example.toml").to_vec()
-    };
-    fs::write(root.path().join("config.toml"), example).unwrap();
-    let example_valid = binary_command(root.path())
-        .env("PATH", "")
-        .args(arguments)
-        .output()
-        .unwrap();
-    assert!(
-        example_valid.status.success(),
-        "{}",
-        String::from_utf8_lossy(&example_valid.stderr)
-    );
-    fs::write(
-        root.path().join("config.toml"),
-        "[selection]\nmethod='invalid'\n",
-    )
+    setup(&root_path, &ai, &brave, "sampled_frames", true);
+    let request = serde_json::from_value::<ExtractRequest>(json!({
+        "input_video": root_path.join("input/blocks.mkv"),
+        "output_directory": root_path.join("extracted"),
+        "at": 1.0,
+        "context_seconds": 0.25,
+    }))
     .unwrap();
-    let invalid = binary_command(root.path())
-        .env("PATH", "")
-        .args(arguments)
-        .output()
-        .unwrap();
-    assert_eq!(invalid.status.code(), Some(2));
-    fs::write(root.path().join("config.toml"), original).unwrap();
-    let extracted = binary_command(root.path())
-        .args([
-            "extract",
-            "--at",
-            "1",
-            "--context-seconds",
-            "0.25",
-            "input/blocks.mkv",
-            "extracted",
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        extracted.status.success(),
-        "{}",
-        String::from_utf8_lossy(&extracted.stderr)
-    );
+    request.run(&AtomicBool::new(false), &|_| {}).unwrap();
     let record: Value =
         serde_json::from_slice(&fs::read(root.path().join("extracted/extraction.json")).unwrap())
             .unwrap();
@@ -650,7 +541,7 @@ fn cli_help_version_validation_extraction_and_unowned_output() {
 }
 
 #[test]
-fn cli_evidence_matrix_checks_pixels_labels_events_and_zero_call_warm() {
+fn workflow_evidence_matrix_checks_pixels_labels_events_and_zero_call_warm() {
     for method in ["sampled_frames", "semantic_video"] {
         for multiple in [false, true] {
             for generated in [false, true] {
@@ -746,7 +637,7 @@ fn cli_evidence_matrix_checks_pixels_labels_events_and_zero_call_warm() {
 }
 
 #[test]
-fn cli_rotated_multitrack_artifacts_keep_full_resolution_display_orientation() {
+fn workflow_rotated_multitrack_artifacts_keep_full_resolution_display_orientation() {
     for method in ["sampled_frames", "semantic_video"] {
         let root = tempfile::tempdir().unwrap();
         let ai = evidence_ai();
@@ -773,7 +664,7 @@ fn cli_rotated_multitrack_artifacts_keep_full_resolution_display_orientation() {
 }
 
 #[test]
-fn cli_resume_reuses_committed_media_and_context_and_matches_clean_cold() {
+fn workflow_resume_reuses_committed_media_and_context_and_matches_clean_cold() {
     for method in ["sampled_frames", "semantic_video"] {
         for multiple in [false, true] {
             for generated in [false, true] {
@@ -865,7 +756,7 @@ fn cli_resume_reuses_committed_media_and_context_and_matches_clean_cold() {
 }
 
 #[test]
-fn cli_shortage_http_and_schema_failures_preserve_previous_complete_output() {
+fn workflow_shortage_http_and_schema_failures_preserve_previous_complete_output() {
     for method in ["sampled_frames", "semantic_video"] {
         let root = tempfile::tempdir().unwrap();
         let mode = Arc::new(AtomicUsize::new(0));
@@ -924,7 +815,7 @@ fn cli_shortage_http_and_schema_failures_preserve_previous_complete_output() {
 
 #[cfg(unix)]
 #[test]
-fn cli_ffmpeg_failure_preserves_previous_complete_output_without_inference() {
+fn workflow_ffmpeg_failure_preserves_previous_complete_output_without_inference() {
     use std::os::unix::fs::PermissionsExt;
     for method in ["sampled_frames", "semantic_video"] {
         let root = tempfile::tempdir().unwrap();
@@ -1384,20 +1275,9 @@ fn missing_brave_credentials_fail_before_input_probe() {
     assert!(diagnostic.contains("Brave API key is required"));
     assert!(!diagnostic.contains("FFprobe"));
     assert_eq!((ai.calls(), brave.calls()), (0, 0));
-    let invalid = Command::new(BINARY)
-        .current_dir(root.path())
+    let invalid = workflow_command(root.path(), true, "Example Game", 2, false)
         .env("PATH", "")
         .env("GAME_SCREEN_PICK_BRAVE_API_KEY", "bad\r\nsecret")
-        .args([
-            "--config",
-            "config.toml",
-            "--count",
-            "2",
-            "--game-title",
-            "Example Game",
-            "input",
-            "output",
-        ])
         .output()
         .unwrap();
     assert_eq!(invalid.status.code(), Some(1));
@@ -1448,19 +1328,8 @@ fn oversized_direct_context_fails_before_media_or_runtime() {
             .unwrap()
             .replace("max_request_bytes = 33554432", "max_request_bytes = 1024");
         fs::write(&config, format!("{source}\n[runtime]\nbackend = \"vllm\"\nstart_command = [\"/missing/runtime-start\", \"{{session}}\"]\nstop_command = [\"/missing/runtime-stop\", \"{{pid}}\", \"{{session}}\"]\n")).unwrap();
-        let rejected = Command::new(BINARY)
-            .current_dir(root.path())
+        let rejected = workflow_command(root.path(), false, &format!("{text}x"), 2, false)
             .env("PATH", "")
-            .args([
-                "--config",
-                "config.toml",
-                "--count",
-                "2",
-                "--game-context",
-                &format!("{text}x"),
-                "input",
-                "output",
-            ])
             .output()
             .unwrap();
         assert_eq!(rejected.status.code(), Some(1));
@@ -1572,24 +1441,19 @@ fn invalid_brave_titles_are_input_errors_without_preparation_writes() {
         let brave = brave();
         setup(root.path(), &ai, &brave, "sampled_frames", true);
         for diagnostic in [false, true] {
-            let mut command = Command::new(BINARY);
-            command.current_dir(root.path()).env("PATH", "");
-            if diagnostic {
-                command.arg("validate");
-            }
-            let rejected = command
-                .args([
-                    "--config",
-                    "config.toml",
-                    "--count",
-                    "2",
-                    "--game-title",
-                    &title,
-                    "input",
-                    "output",
-                ])
-                .output()
-                .unwrap();
+            let rejected = workflow_process::command(
+                root.path(),
+                workflow_process::Case {
+                    generated: true,
+                    game: title.clone(),
+                    count: 2,
+                    cache_only: false,
+                    preflight: diagnostic,
+                },
+            )
+            .env("PATH", "")
+            .output()
+            .unwrap();
             assert_eq!(rejected.status.code(), Some(2));
         }
         assert!(!root.path().join(".game-screen-pick-cache").exists());
@@ -1670,18 +1534,7 @@ fn sigint_during_live_http(hung_stop: bool) {
     let source = fs::read_to_string(&path).unwrap();
     let timeout = if hung_stop { 300 } else { 3 };
     fs::write(&path,format!("{source}\n[runtime]\nbackend = \"vllm\"\nstart_command = [\"{}\", \"{{session}}\"]\nstop_command = [\"{}\", \"{{pid}}\", \"{{session}}\"]\nstartup_timeout_seconds = 10\ncommand_timeout_seconds = {timeout}\n",start.display(),stop.display())).unwrap();
-    let mut child = Command::new(BINARY)
-        .current_dir(&root)
-        .args([
-            "--config",
-            "config.toml",
-            "--count",
-            "2",
-            "--game-context",
-            "colored gameplay",
-            "input",
-            "output",
-        ])
+    let mut child = workflow_command(&root, false, "colored gameplay", 2, false)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
@@ -1786,7 +1639,7 @@ fn unconfirmed_search_and_unowned_output_fail_before_all_external_operations() {
 }
 
 #[test]
-fn desktop_preflight_and_cache_only_preserve_cli_owned_output() {
+fn desktop_preflight_and_cache_only_preserve_legacy_owned_output() {
     use game_screen_pick::{
         desktop::{Profile, SelectionRequest},
         workflow::Stage,

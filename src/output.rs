@@ -107,7 +107,7 @@ impl std::fmt::Display for RecoveryPending {
 impl std::error::Error for RecoveryPending {}
 
 impl Output {
-    /// Read-only validation for the CLI diagnostic; recovery requires prepare.
+    /// Read-only output validation; recovery requires prepare.
     pub fn validate(
         path: &Path,
         protected_paths: &[&Path],
