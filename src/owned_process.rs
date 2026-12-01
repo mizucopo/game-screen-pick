@@ -23,7 +23,7 @@ impl OwnedChild {
         #[cfg(windows)]
         let child = {
             use process_wrap::std::{CommandWrap, CreationFlags, JobObject};
-            use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+            use windows::Win32::System::Threading::CREATE_NO_WINDOW;
             // JobObject suspends the child before it can launch descendants,
             // assigns it to a private job, then resumes it. Failed assignment
             // or resume terminates and reaps the suspended child. No PID scan,
