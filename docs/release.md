@@ -81,7 +81,7 @@ Issue の close とコード完了から、実録画・実 backend・契約・Hu
 2. controller が最新 `main` に一つの commit として取り込まれた最新のマージ済み PR と、その分類だけを検証する。ラベルなしなら採番・公開を成功扱いでスキップする。
 3. controller が SemVer を計算し、Git tag と draft を含む Release の未使用を確認する。認証・照会の失敗を未使用と扱わない。
 4. version source と lockfile の version 項目だけを更新し、元 SHA・PR・version・run ID の採番記録を付けた commit と tag を atomic push する。
-5. 同じ Actions run で採番 commit の SHA から共通 matrix を読み、四つの native runner で品質 gate と配布物を作る。共通 uploader が draft Release へ不足 asset を upload し、製品 guard が再 download した全 archive・checksum・source SHA を検証してから共通 controller が Downloads と公開を完了する。製品 guard の exact SHA `target_commitish` に合わせ、draft 作成では既存の `--target <採番 SHA>` 指定を保持する。
+5. 同じ Actions run で採番 commit の SHA から共通 matrix を読み、四つの native runner で品質 gate と配布物を作る。共通 uploader が draft Release へ不足 asset を upload し、製品 guard が再 download した全 archive・checksum・source SHA を検証してから共通 controller が GitHub 生成のリリースノートを設定して公開する。製品 guard の exact SHA `target_commitish` に合わせ、draft 作成では既存の `--target <採番 SHA>` 指定を保持する。
 6. 安定版の最新の完成済み Release だけを GitHub Latest にする。prerelease は Latest を変更しない。
 
 workflow は `release-main`、`queue:max`、`cancel-in-progress:false` で直列化します。
