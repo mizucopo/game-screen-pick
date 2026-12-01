@@ -13,7 +13,7 @@
 | macOS Apple Silicon | `macos-arm64.zip`   | `Game Screen Pick.app` |
 | Linux x86_64        | `linux-x86_64.zip`  | `game-screen-pick`     |
 
-FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は「接続設定・詳細設定」で両方があるフォルダを指定します。Windows は WebView2、Linux は WebKitGTK 4.1 が必要です。対応環境と配布物の検証は [配布と公開](docs/release.md) と [検証状況](docs/verification.md) に記載しています。
+FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は「接続設定・詳細設定」で両方があるフォルダを指定します。Windows は WebView2、Linux は WebKitGTK 4.1 が必要です。FFmpeg の要件は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。対応環境と配布物の検証は [配布と公開](docs/release.md) と [検証状況](docs/verification.md) に記載しています。
 
 ## 録画から画像を選ぶ
 

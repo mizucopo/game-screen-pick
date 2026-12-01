@@ -264,16 +264,40 @@ fn open_output(desktop: State<'_, Desktop>) -> CommandResult<()> {
         .map_err(|_| "出力フォルダを開けませんでした。".to_owned())
 }
 
+const SMOKE_REPORT: &str = "GAME_SCREEN_PICK_GUI_SMOKE_REPORT";
+
+#[derive(Serialize)]
+struct SmokePaths {
+    input_directory: PathBuf,
+    input_video: PathBuf,
+    selection_output: PathBuf,
+    extraction_output: PathBuf,
+}
+
 #[tauri::command]
-fn desktop_ready(app: AppHandle) -> CommandResult<()> {
-    if let Some(path) = std::env::var_os("GAME_SCREEN_PICK_GUI_SMOKE_REPORT") {
-        let result = OpenOptions::new()
+fn desktop_ready() -> Option<SmokePaths> {
+    let report = PathBuf::from(std::env::var_os(SMOKE_REPORT)?);
+    let root = report.parent()?;
+    let input_directory = root.join("recordings");
+    Some(SmokePaths {
+        input_video: input_directory.join("rotated.mov"),
+        input_directory,
+        selection_output: root.join("selection"),
+        extraction_output: root.join("extraction"),
+    })
+}
+
+#[tauri::command]
+fn finish_desktop_smoke(app: AppHandle, success: bool) -> CommandResult<()> {
+    let path = std::env::var_os(SMOKE_REPORT).ok_or("desktop smoke is not active")?;
+    let written = success
+        && OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(path)
-            .and_then(|mut report| report.write_all(b"ready\n"));
-        app.exit(i32::from(result.is_err()));
-    }
+            .and_then(|mut report| report.write_all(b"ready\n"))
+            .is_ok();
+    app.exit(i32::from(!written));
     Ok(())
 }
 
@@ -302,7 +326,8 @@ fn main() {
             cancel_job,
             load_preview,
             open_output,
-            desktop_ready
+            desktop_ready,
+            finish_desktop_smoke
         ])
         .build(tauri::generate_context!())
         .expect("cannot initialize Game Screen Pick");

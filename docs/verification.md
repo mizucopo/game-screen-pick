@@ -48,7 +48,7 @@ PR のネイティブ検証とリリースには共通の Tauri 配布構成を�
 製品フック `scripts/native-pr-hook.sh` が FFmpeg／FFprobe の準備、ライセンスの確認、`sh tests/check.sh`、Windows ARM64 の中断回帰の反復を行う。
 共通ワークフローが ZIP を展開し、対象、展開した実行ファイル、元の ZIP を `tests/gui-smoke.sh` に渡す。
 製品スモークが `BUILD-INFO.txt` のソースと対象、同梱ライセンス、実行ファイルのアーキテクチャ・依存を検査する。
-ZIP と実行ファイルの SHA-256 を記録し、各 runner で展開したアプリを起動して埋め込み画面の JavaScript が応答するまで確認する。[配布と公開](release.md)
+ZIP と実行ファイルの SHA-256 を記録し、各 runner で展開したアプリを起動し、WebView から読み取り専用の事前確認、時刻指定の抽出、プレビューを実行する。抽出した PNG の名前、寸法、動画内の時刻を照合する。[配布と公開](release.md)
 
 開発環境には OS に応じて Xcode Command Line Tools、MSVC と WebView2、または WebKitGTK 4.1 などを用意する。[Tauri の開発環境](https://v2.tauri.app/start/prerequisites/)
 リポジトリのルートから開発版の画面を起動できる。

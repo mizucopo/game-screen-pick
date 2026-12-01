@@ -413,6 +413,14 @@ function confirmRun(plan) {
 
 async function selectScreens(start) {
   if (busy || !selectionForm.reportValidity()) return;
+  const protocol = element("enable-protocol");
+  if (!protocol.checked) {
+    protocol.closest("details").open = true;
+    settingsDialog.showModal();
+    profileError("選定に使うモデルの対応仕様を設定してください。");
+    protocol.focus();
+    return;
+  }
   const invalidSetting = [
     ...settingsForm.querySelectorAll("input:invalid, select:invalid, textarea:invalid"),
   ].find((field) => value("game-mode") === "title" || !field.closest("#brave-fields"));
@@ -645,6 +653,16 @@ openOutputButton.addEventListener("click", async () => {
 });
 updateGameMode();
 if (isTauri())
-  void invoke("desktop_ready").catch((error) =>
-    status("アプリの初期化確認に失敗しました", "error", errorText(error)),
-  );
+  void invoke("desktop_ready")
+    .then(async (paths) => {
+      if (paths) {
+        try {
+          const { verifyDesktop } = await import("./smoke");
+          await verifyDesktop(paths);
+          await invoke("finish_desktop_smoke", { success: true });
+        } catch {
+          await invoke("finish_desktop_smoke", { success: false });
+        }
+      }
+    })
+    .catch((error) => status("アプリの初期化確認に失敗しました", "error", errorText(error)));

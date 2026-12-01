@@ -2,9 +2,9 @@
 
 ## デスクトップ版
 
-デスクトップアプリは Rust の選定・抽出・出力保護処理を共用します。配布と起動の確認状況は [検証状況](verification.md#デスクトップ配布の確認) を参照してください。
+デスクトップアプリは Rust の選定・抽出・出力保護処理を共用します。配布と起動の確認状況は [検証状況](verification.md#gui-と配布の検証) を参照してください。
 
-FFmpeg と FFprobe を別途用意します。デスクトップから起動したアプリで見つからない場合は、「接続設定・詳細設定」の「FFmpeg／FFprobe のフォルダ」で、両方の実行ファイルがあるフォルダを選びます。AI で選定する場合は、画像または動画に対応した Strata／vLLM の接続先とモデルも用意します。
+FFmpeg と FFprobe は同じビルドから用意してください。Ubuntu 22.04 標準の FFmpeg 4.4 にはアプリが使う `-fps_mode` がありません。Linux／macOS の CI は FFmpeg 6.1.6、Windows の CI は FFmpeg 9.0 系のネイティブビルドを使います。デスクトップから起動したアプリで見つからない場合は、「接続設定・詳細設定」の「FFmpeg／FFprobe のフォルダ」で、両方の実行ファイルがあるフォルダを選びます。AI で選定する場合は、画像または動画に対応した Strata／vLLM の接続先とモデルも用意します。
 
 ### 選定する
 
@@ -98,13 +98,13 @@ FFmpeg の表示回転を適用した full-resolution PNG を抽出し、要求�
 前後 context は指定 delta から両端点へ clip し、中央の source/stream と一致させます。
 semantic 用の内部 chunk は lossless PNG/MOV、microsecond timebase と `setts` により
 元 frame の間隔と末尾の表示時間を保持します。PNG/FFV1 encode・`setts` 対応を含む
-外部 FFmpeg 条件と検証した環境は [配布検証](release.md#配布対象と検証) を参照してください。
+外部 FFmpeg 条件と検証した環境は [配布検証](verification.md#gui-と配布の検証) を参照してください。
 
 FFmpeg/FFprobe は shell を経由せず argv で実行します。媒体は専用の排他的 temporary directory 内へ作り、
 失敗・通常中断では一時 file を削除し、所有した子 process を停止・回収します。
 時刻指定の抽出は新しいフォルダに保存し、失敗時は自分が作成したファイルだけを片付けます。
 完成済み選定のcache/output排他・staging/公開・再開は以下のRust libraryで扱います。
-SIGINT は130、SIGTERM/HUPも成功にせず停止します。強制 kill や filesystem transaction の保証は含めません。
+画面の中止操作と終了要求では、処理を中断し、所有した子プロセスを回収します。
 
 ## 品質・選定・一覧
 
@@ -202,7 +202,7 @@ Windows はdirectoryのcase設定とnative Unicode比較を使い、未作成の
 完了後のcleanup失敗は未処理journalとして検出し、検証できない変更を推測で削除しません。
 macOS/Linux/Windowsのlock・rename・通常中断を検証します。Windows はfile.sync_allとjournalによる通常中断の復旧を使い、directoryの永続化保証は主張しません。hostileな同時filesystem書換え、強制kill/停電での完全atomicity、
 filesystemをまたぐtransactionは保証しません。実AI接続と実録画品質の [未実施項目](verification.md) と、
-binary の [配布検証](release.md#配布対象と検証) は区別して記録します。
+binary の [配布検証](verification.md#gui-と配布の検証) は区別して記録します。
 
 ## 検証
 
