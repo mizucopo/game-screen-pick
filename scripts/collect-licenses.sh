@@ -52,7 +52,7 @@ while IFS="$tab" read -r name version license manifest license_file repository; 
   repository=$(printf '%s' "$package" | jq -r '.repository // ""')
   crate_dir=${manifest%/*}
   supplement_source=
-  find "$crate_dir" -maxdepth 1 -type f \( -iname '*license*' -o \
+  find "$crate_dir" -maxdepth 1 -type f \( -iname '*license*' -o -iname '*licence*' -o \
     -iname '*notice*' -o -iname '*copying*' -o -iname 'unlicense' \) \
     | LC_ALL=C sort > "$destination/license-files.txt"
   if [ -n "$license_file" ]; then
@@ -97,7 +97,9 @@ while IFS="$tab" read -r name version license manifest license_file repository; 
     fi
     printf '%s\n' "$file" > "$destination/license-files.txt"
     commit=$(printf '%s' "$supplement" | jq -er '.commit')
-    supplement_source=$repository/blob/$commit/LICENSE
+    document=$(printf '%s' "$supplement" | jq -er '.document // "LICENSE"')
+    upstream=$(printf '%s' "$supplement" | jq -er --arg repository "$repository" '.upstream // $repository')
+    supplement_source=${upstream%/}/blob/$commit/$document
   fi
   while IFS= read -r file; do
     if [ ! -f "$file" ] || [ ! -s "$file" ] || [ ! -r "$file" ]; then

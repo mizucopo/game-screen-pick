@@ -26,15 +26,11 @@ $dependencies = @($imports | ForEach-Object {
 } | Sort-Object -Unique)
 if ($dependencies.Count -eq 0) { throw 'PE dependency inventory missing' }
 # Static CRT avoids a Visual C++ redistributable or build-tool DLL requirement.
-# Every non-API-set import must be an OS component present in native System32.
-$systemDlls = @('advapi32.dll', 'bcrypt.dll', 'bcryptprimitives.dll', 'crypt32.dll',
-    'dnsapi.dll', 'iphlpapi.dll', 'kernel32.dll', 'mswsock.dll', 'ncrypt.dll',
-    'normaliz.dll', 'ntdll.dll', 'ole32.dll', 'oleaut32.dll', 'powrprof.dll',
-    'psapi.dll', 'rpcrt4.dll', 'secur32.dll', 'shell32.dll', 'shlwapi.dll',
-    'user32.dll', 'userenv.dll', 'version.dll', 'winhttp.dll', 'winmm.dll', 'ws2_32.dll')
+# Tauri imports Windows GUI libraries. Require system DLLs and exclude the
+# Visual C++ redistributable and dynamic WebView2Loader on build hosts too.
 foreach ($dependency in $dependencies) {
     if ($dependency -match '^(api-ms-win-|ext-ms-win-)[a-z0-9-]+\.dll$') { continue }
-    if ($dependency -notin $systemDlls -or
+    if ($dependency -match '^(vcruntime|msvcp[0-9]|concrt|ucrtbased|webview2loader)' -or
         -not (Test-Path (Join-Path $env:SystemRoot "System32/$dependency") -PathType Leaf)) {
         throw "Unsupported or unresolved runtime DLL: $dependency"
     }

@@ -41,18 +41,16 @@ cp "$supplements/supplements.json" "$scratch/supplements.json"
 
 # Exercise the pre-build entry point with different filtered graphs and without
 # rust-src/rust-docs. Only reachable normal and build dependencies need a text.
-mkdir -p "$scratch/project/.github"
-printf '{"publication":{"rust":{"targets":["x86_64-unknown-linux-gnu","aarch64-pc-windows-msvc"]}}}\n' \
-  > "$scratch/project/.github/release.json"
 cat > "$scratch/tools/cargo" <<'EOF'
 #!/bin/sh
 set -eu
-test "$#:$1:$2:$3:$4:$5" = '6:metadata:--locked:--format-version:1:--filter-platform'
-cat "$GSP_TEST_GRAPHS/$6.json"
+test "$#:$1:$2:$3:$4:$5:$6:$7" = '8:metadata:--locked:--manifest-path:src-tauri/Cargo.toml:--format-version:1:--filter-platform'
+cat "$GSP_TEST_GRAPHS/$8.json"
 EOF
 chmod +x "$scratch/tools/cargo"
 preflight() {
-  GSP_TEST_GRAPHS="$scratch" PATH="$scratch/tools:$PATH" sh "$scratch/project/scripts/check-license-supplements.sh"
+  GSP_TEST_GRAPHS="$scratch" PATH="$scratch/tools:$PATH" sh "$scratch/project/scripts/check-license-supplements.sh" \
+    x86_64-unknown-linux-gnu aarch64-pc-windows-msvc
 }
 jq '.resolve.nodes[0].deps[0].dep_kinds[0].kind="build"' "$scratch/template.json" > "$scratch/x86_64-unknown-linux-gnu.json"
 jq '.resolve.nodes[0].deps[0].dep_kinds[0].kind="dev" | .packages[1].version="99.0.0"' \
@@ -207,6 +205,10 @@ if grep -F 'License supplement source:' "$scratch/result-$attempt/THIRD-PARTY-LI
 fi
 rm "$scratch/crate/LICENSE" "$scratch/crate/NOTICE"
 reject
+printf 'bundled licence\n' > "$scratch/crate/LICENCE"
+collect
+grep -F 'bundled licence' "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
+rm "$scratch/crate/LICENCE"
 # A declared relative license_file outside the usual top-level names is kept.
 mkdir "$scratch/crate/legal"
 printf 'declared nested license\n' > "$scratch/crate/legal/terms.txt"

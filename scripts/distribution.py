@@ -1,150 +1,85 @@
 #!/usr/bin/env python3
-"""Product evidence checks and a local adapter to the Copier Rust builder."""
+"""Check the common Tauri archive against the native app and product evidence."""
 
 import argparse
-import importlib.util
+import hashlib
 import json
-import re
-import stat
-import sys
-import tarfile
-import tempfile
-import tomllib
-import zipfile
+import subprocess
 from pathlib import Path
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
-# Loading the shared module must not dirty the source checkout before staging.
-sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location(
-    "release_controller", ROOT / ".github/scripts/release.py"
-)
-controller = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(controller)
-TARGETS = json.loads((ROOT / "scripts/distribution-targets.json").read_text(encoding="utf-8"))
-REQUIRED = (
-    "BUILD-INFO.json DEPENDENCIES.txt LICENSE config.example.toml README.md "
-    "CONTRIBUTING.md assets/OFL.txt licenses/NotoSansJP-OFL.txt "
-    "licenses/THIRD-PARTY-LICENSES.txt licenses/dependencies.json "
-    "licenses/rust/COPYRIGHT.html licenses/rust/SOURCE-LICENSES.txt "
-    "docs/release.md docs/technical-reference.md docs/ai-client.md "
-    "docs/brave-search.md docs/acceptance.md docs/verification.md"
-).split()
+EVIDENCE = ("LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "BUILD-INFO.txt")
+TARGETS = {
+    "aarch64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+}
 
 
-def verify(directory, version, commit):
-    controller.version_key(version, "semver")
-    controller.require(re.fullmatch(r"[0-9a-f]{40}", commit), "Invalid source commit")
-    names = [controller.rust_name("game-screen-pick", version, t) for t in TARGETS]
-    expected = {name + suffix for name in names for suffix in ("", ".sha256")}
-    controller.require(
-        {p.name for p in directory.iterdir()} == expected
-        and all(p.is_file() and not p.is_symlink() for p in directory.iterdir()),
-        "Release requires exactly four archives and their checksums",
-    )
-    for target, name in zip(TARGETS, names):
-        archive = directory / name
-        digest = controller.file_sha256(archive)
-        controller.require(
-            (directory / (name + ".sha256")).read_bytes()
-            == f"{digest}  {name}\n".encode(),
-            f"Archive checksum differs: {name}",
-        )
-        # The common extractor rejects unsafe paths and non-regular tar entries.
-        # Product ZIPs also forbid links/devices, directories and encryption.
-        if name.endswith(".zip"):
-            with zipfile.ZipFile(archive) as bundle:
-                controller.require(
-                    all(
-                        not entry.is_dir()
-                        and not entry.flag_bits & 1
-                        and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
-                        for entry in bundle.infolist()
-                    ),
-                    "Product ZIP must contain regular unencrypted files",
-                )
-        else:
-            # Validate archived POSIX permissions, including when this guard
-            # runs on Windows where host stat cannot represent executable bits.
-            with tarfile.open(archive) as bundle:
-                controller.require(
-                    any(entry.name == "game-screen-pick" and entry.mode & 0o111 for entry in bundle.getmembers()),
-                    "Archived binary is not executable",
-                )
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            members = controller.rust_extract(archive, root)
-            controller.require(
-                all(not re.search(r"\s", member) for member in members),
-                "Unexpected whitespace in archive path",
-            )
-            binary_name = "game-screen-pick" + (".exe" if "windows" in target else "")
-            for required in [binary_name, *REQUIRED]:
-                path = root / required
-                controller.require(
-                    path.is_file() and path.stat().st_size > 0,
-                    f"Missing product evidence: {target}/{required}",
-                )
-            binary = root / binary_name
-            info = json.loads((root / "BUILD-INFO.json").read_text(encoding="utf-8"))
-            required_info = {
-                "schema": 1,
-                "version": version,
-                "target": target,
-                "commit": commit,
-                "minimum_os": TARGETS[target]["minimum_os"],
-                "binary_sha256": controller.file_sha256(binary),
-                "external_commands": ["ffmpeg", "ffprobe"],
-            }
-            controller.require(
-                all(info.get(key) == value for key, value in required_info.items())
-                and info.get("dirty") is False
-                and all(isinstance(info.get(key), str) and info[key] for key in ("rustc", "cargo")),
-                f"Product build provenance differs: {target}",
-            )
-            licenses = json.loads((root / "licenses/dependencies.json").read_text(encoding="utf-8"))
-            controller.require(
-                isinstance(licenses, list)
-                and licenses
-                and all(
-                    isinstance(item, dict)
-                    and all(isinstance(item.get(key), str) and item[key] for key in ("name", "version", "license"))
-                    for item in licenses
-                ),
-                f"Missing dependency license inventory: {target}",
-            )
-    print(f"Verified four target archives at {version} ({commit})")
+def sha256(stream):
+    digest = hashlib.sha256()
+    while chunk := stream.read(1024 * 1024):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_sha256(path):
+    with path.open("rb") as stream:
+        return sha256(stream)
+
+
+def verify(target, executable, archive):
+    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    evidence = ROOT / "target" / "tauri-evidence"
+    headers = (evidence / "BUILD-INFO.txt").read_text(encoding="utf-8").splitlines()
+    if headers[:3] != [
+        f"Game Screen Pick {version}", f"Source commit: {commit}", f"Target: {target}",
+    ]:
+        raise ValueError("Product build evidence differs from the checked-out version or target")
+
+    executable_name = "game-screen-pick" + (".exe" if target.endswith("windows-msvc") else "")
+    if executable.name != executable_name:
+        raise ValueError("Unexpected executable name in the distribution")
+    if target == "aarch64-apple-darwin":
+        bundle = executable.parents[2].name
+        binary_member = f"{bundle}/Contents/MacOS/{executable_name}"
+        evidence_prefix = f"{bundle}/Contents/Resources/licenses/"
+    else:
+        binary_member = executable_name
+        evidence_prefix = ""
+
+    binary_hash = file_sha256(executable)
+    with ZipFile(archive) as bundle:
+        names = bundle.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate ZIP member")
+        if not evidence_prefix and set(names) != {binary_member, *EVIDENCE}:
+            raise ValueError("Unexpected files in the distribution ZIP")
+        with bundle.open(binary_member) as zipped:
+            if sha256(zipped) != binary_hash:
+                raise ValueError("Archived executable differs from the smoke-tested executable")
+        for name in EVIDENCE:
+            expected = evidence / name
+            with bundle.open(evidence_prefix + name) as zipped:
+                if expected.stat().st_size == 0 or sha256(zipped) != file_sha256(expected):
+                    raise ValueError(f"Missing or different distribution evidence: {name}")
+
+    print(f"Verified distribution from {commit} for {target}")
+    print(f"Executable SHA-256: {binary_hash}")
+    print(f"Distribution ZIP SHA-256: {file_sha256(archive)}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="action", required=True)
-    build = commands.add_parser("build")
-    build.add_argument("target", choices=TARGETS)
-    build.add_argument("directory", type=Path)
-    check = commands.add_parser("verify")
-    check.add_argument("directory", type=Path)
-    check.add_argument("version")
-    check.add_argument("commit")
+    parser.add_argument("target", choices=sorted(TARGETS))
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("archive", type=Path)
     args = parser.parse_args()
-    if args.action == "verify":
-        verify(args.directory, args.version, args.commit)
-        return
-    # PR/local builds have no numbering commit. Reuse the exact common builder,
-    # Cargo artifact selection, names, archive, checksum and native startup smoke.
-    policy = json.loads((ROOT / ".github/release.json").read_text(encoding="utf-8"))
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-    plan = {"release_tag": version, "rust": policy["publication"]["rust"]}
-    git = controller.Git(ROOT)
-    destination = args.directory.resolve()
-    controller.build_rust_distribution(
-        git, plan, git.text("rev-parse", "HEAD"), args.target, destination
-    )
-    sys.stdout.write(str(destination / args.target / controller.rust_name("game-screen-pick", version, args.target)))
+    verify(args.target, args.executable, args.archive)
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except controller.PreparationError as error:
-        raise SystemExit(str(error)) from error
+    main()
