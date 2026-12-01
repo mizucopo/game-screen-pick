@@ -41,11 +41,12 @@ for target, binary in {
     binary.write_bytes(b"binary fixture")
     # Each archive must match the provenance and licenses from its own build.
     headers = f"Game Screen Pick 2.0.4\nSource commit: {os.environ['FIXTURE_COMMIT']}\nTarget: {target}\n" + "".join(locks)
-    (evidence / f"{target}.txt").write_text(headers, encoding="utf-8")
+    build_info = headers.encode("utf-8")
+    (evidence / f"{target}.txt").write_bytes(build_info)
     prefix = "Game Screen Pick.app/Contents/Resources/licenses/" if target.endswith("darwin") else ""
     entries = {
         binary.as_posix(): binary.read_bytes(),
-        prefix + "BUILD-INFO.txt": headers.encode(),
+        prefix + "BUILD-INFO.txt": build_info,
         **{prefix + path.name: path.read_bytes() for path in evidence.glob("*LICENSE*.txt")},
     }
     for kind in ("valid", "changed-binary", "changed-license", "missing-info", "traversal", "link"):

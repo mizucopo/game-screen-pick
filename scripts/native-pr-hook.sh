@@ -21,8 +21,11 @@ case "${1:-}" in
   after)
     ffmpeg -version
     ffprobe -version
+    printf 'Installing Rust toolchain license material\n'
     rustup component add rust-docs rust-src
+    printf 'Collecting license and build evidence for %s\n' "$target"
     sh scripts/stage-release.sh "$target"
+    printf 'Running the Rust library quality gate\n'
     if [[ "$target" == *-pc-windows-msvc ]]; then export RUST_TEST_NOCAPTURE=1; fi
     sh tests/check.sh
     if [[ "$target" == aarch64-pc-windows-msvc ]]; then

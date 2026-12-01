@@ -58,14 +58,7 @@ npm ci
 npm run tauri -- dev
 ```
 
-| 対象                | 切り替え版の ZIP の確認状況       |
-| ------------------- | --------------------------------- |
-| macOS Apple Silicon | CI でのビルド・起動結果の確認待ち |
-| Windows x64         | CI でのビルド・起動結果の確認待ち |
-| Windows ARM64       | CI でのビルド・起動結果の確認待ち |
-| Linux x86_64        | CI でのビルド・起動結果の確認待ち |
-
-切り替え前のプレビューでは macOS Apple Silicon の開発ビルドと WebView の起動スモークが成功した。表は切り替え版の ZIP の結果を記録する。
+切り替え版の結果は [PR #447 のチェック](https://github.com/mizucopo/game-screen-pick/pull/447/checks) に記録する。対象コミットの `Tauri Quality Checks` を開き、4 対象それぞれの ZIP 作成と `Smoke test … distribution ZIP` の成功を確認する。
 
 [デスクトップ版の使い方](technical-reference.md#デスクトップ版) に沿って次を確認する。
 

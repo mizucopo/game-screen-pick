@@ -1,22 +1,14 @@
 #!/bin/sh
 set -eu
 # Native jq.exe otherwise translates LF to CRLF inside shell values/files.
+python=python3
 case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*) jq() { command jq --binary "$@"; } ;;
+  MINGW*|MSYS*|CYGWIN*) python=python; jq() { command jq --binary "$@"; } ;;
 esac
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
-mkdir -p "$scratch/crate" "$scratch/tools" "$scratch/sysroot/share/doc/rust/licenses" \
-  "$scratch/sysroot/lib/rustlib/src/rust/library"
-printf 'fixture\n' > "$scratch/sysroot/share/doc/rust/COPYRIGHT.html"
-printf 'fixture\n' > "$scratch/sysroot/lib/rustlib/src/rust/library/LICENSE"
-cat > "$scratch/tools/rustc" <<'EOF'
-#!/bin/sh
-test "$1:$2" = '--print:sysroot'
-printf '%s\n' "$GSP_LICENSE_TEST_SYSROOT"
-EOF
-chmod +x "$scratch/tools/rustc"
+mkdir -p "$scratch/crate" "$scratch/tools"
 printf '{"git":{"sha1":"55ac1664384793c5d3b20745d3f9c169dfe2c06f"},"path_in_vcs":"crates/jsonschema-regex"}\n' \
   > "$scratch/crate/.cargo_vcs_info.json"
 jq -n --arg manifest "$scratch/crate/Cargo.toml" '
@@ -29,11 +21,10 @@ jq -n --arg manifest "$scratch/crate/Cargo.toml" '
      manifest_path:$manifest,license_file:null,
      repository:"https://github.com/Stranger6667/jsonschema"}]}
 ' > "$scratch/original.json"
-cp "$scratch/crate/.cargo_vcs_info.json" "$scratch/original-vcs.json"
 cp "$scratch/original.json" "$scratch/template.json"
 # Isolate supplement mutations so rejection tests cannot alter the checkout.
 mkdir -p "$scratch/project/scripts" "$scratch/project/assets"
-cp scripts/collect-licenses.sh scripts/check-license-supplements.sh "$scratch/project/scripts/"
+cp scripts/collect-licenses.sh scripts/collect-licenses.py scripts/check-license-supplements.sh "$scratch/project/scripts/"
 cp -R scripts/licenses "$scratch/project/scripts/"
 cp assets/OFL.txt "$scratch/project/assets/"
 supplements=$scratch/project/scripts/licenses
@@ -78,167 +69,213 @@ for package in '0.58.6 (x86_64-unknown-linux-gnu)' '99.0.0 (aarch64-pc-windows-m
   grep -Fx "Missing or ambiguous license supplement: jsonschema-regex $package" "$scratch/preflight.log" > /dev/null
 done
 cp "$scratch/supplements.json" "$supplements/supplements.json"
-attempt=0
-collect() {
-  attempt=$((attempt + 1))
-  GSP_LICENSE_TEST_SYSROOT="${test_sysroot:-$scratch/sysroot}" PATH="$scratch/tools:${checksum_test_path:-$PATH}" \
-    sh "$scratch/project/scripts/collect-licenses.sh" "$scratch/metadata.json" "$scratch/result-$attempt"
+
+# Keep package mutations in one native Python process. The shell checks above
+# exercise the actual CLI and multi-target preflight entry point.
+"$python" -I - "$scratch" <<'PY'
+import copy
+import importlib.util
+import json
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+scratch = Path(sys.argv[1]).resolve()
+spec = importlib.util.spec_from_file_location("collector", "scripts/collect-licenses.py")
+collector = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(collector)
+
+VERSIONS = {
+    "0.58.6": "55ac1664384793c5d3b20745d3f9c169dfe2c06f",
+    "0.59.0": "d59ab79cb6eab73bb2d3caa6d1b4e538ca81567f",
+    "0.60.1": "4eb7a64d9cf45bcbf38c7a69e544477294460751",
+    "0.60.2": "0b657fa991c9333908e8c51e8a582d602aac5391",
+    "0.61.2": "0e82636fde8b2afb5e712ede6c261166ea10fc17",
 }
-reject() {
-  if collect > "$scratch/rejected.log" 2>&1; then
-    printf 'Unexpected license supplement acceptance\n' >&2
-    exit 1
-  fi
-}
-for version in 0.58.6 0.59.0 0.60.1 0.60.2 0.61.2; do
-  case "$version" in
-    0.58.6) commit=55ac1664384793c5d3b20745d3f9c169dfe2c06f; other_version=0.59.0 ;;
-    0.59.0) commit=d59ab79cb6eab73bb2d3caa6d1b4e538ca81567f; other_version=0.58.6 ;;
-    0.60.1) commit=4eb7a64d9cf45bcbf38c7a69e544477294460751; other_version=0.59.0 ;;
-    0.60.2) commit=0b657fa991c9333908e8c51e8a582d602aac5391; other_version=0.60.1 ;;
-    0.61.2) commit=0e82636fde8b2afb5e712ede6c261166ea10fc17; other_version=0.60.2 ;;
-  esac
-  jq --arg version "$version" '.packages[1].version=$version' "$scratch/template.json" > "$scratch/original.json"
-  jq --arg commit "$commit" '.git.sha1=$commit' "$scratch/original-vcs.json" > "$scratch/version-vcs.json"
-  cp "$scratch/version-vcs.json" "$scratch/original-vcs.json"
-  for name in jsonschema-regex jsonschema-value; do
-    jq --arg name "$name" '.packages[1].name=$name' "$scratch/original.json" > "$scratch/metadata.json"
-    jq --arg name "$name" '.path_in_vcs="crates/"+$name' "$scratch/original-vcs.json" \
-      > "$scratch/crate/.cargo_vcs_info.json"
-    collect
-    grep -F 'Copyright (c) 2020-2026 Dmitry Dygalo' "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-    grep -F "https://github.com/Stranger6667/jsonschema/blob/$commit/LICENSE" \
-      "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-    jq -en --rawfile expected "$supplements/jsonschema-MIT.txt" \
-      --rawfile actual "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" \
-      '$actual | contains($expected)' > /dev/null
-    cp "$scratch/metadata.json" "$scratch/accepted.json"
-    cp "$scratch/crate/.cargo_vcs_info.json" "$scratch/accepted-vcs.json"
-    for edit in '.name="unknown"' '.version="0.58.7"' '.version="0.59.1"' \
-      '.version="0.60.0"' '.version="0.60.3"' ".version=\"$other_version\"" \
-      '.license="Apache-2.0"' '.repository="https://example.invalid/other"'; do
-      jq ".packages[1] |= ($edit)" "$scratch/accepted.json" > "$scratch/metadata.json"
-      reject
-    done
-    cp "$scratch/accepted.json" "$scratch/metadata.json"
-    for edit in '.git.sha1="wrong"' '.path_in_vcs="crates/other"'; do
-      jq "$edit" "$scratch/accepted-vcs.json" > "$scratch/crate/.cargo_vcs_info.json"
-      reject
-    done
-  done
-done
-# A recognized release still requires one unambiguous, intact supplement.
-cp "$scratch/accepted.json" "$scratch/metadata.json"
-cp "$scratch/accepted-vcs.json" "$scratch/crate/.cargo_vcs_info.json"
-# Exercise the macOS fallback on Unix. Git Bash provides sha256sum; isolating
-# executables with symlinks there depends on Windows symlink/DLL behavior, and
-# command -v jq resolves the shell function rather than the native executable.
-case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*) ;;
-  *)
-    mkdir "$scratch/hash-tools"
-    for tool in sh uname dirname mkdir jq find sort mv cp cat rm shasum; do
-      ln -s "$(command -v "$tool")" "$scratch/hash-tools/$tool"
-    done
-    checksum_test_path=$scratch/hash-tools
-    collect
-    jq '.[1].sha256="wrong"' "$scratch/supplements.json" > "$supplements/supplements.json"
-    reject
-    grep -F 'Invalid license supplement checksum:' "$scratch/rejected.log" > /dev/null
-    cp "$scratch/supplements.json" "$supplements/supplements.json"
-    unset checksum_test_path
-    ;;
-esac
-for edit in '. + [.[1]]' 'map(select(.repository != "https://github.com/Stranger6667/jsonschema"))' \
-  '.[1].sha256="0000000000000000000000000000000000000000000000000000000000000000"'; do
-  jq "$edit" "$scratch/supplements.json" > "$supplements/supplements.json"
-  reject
-done
-cp "$scratch/supplements.json" "$supplements/supplements.json"
-mv "$supplements/jsonschema-MIT.txt" "$scratch/shared-license.txt"
-reject
-printf 'altered license text\n' > "$supplements/jsonschema-MIT.txt"
-reject
-cp "$scratch/shared-license.txt" "$supplements/jsonschema-MIT.txt"
-for edit in 'del(.git)' 'del(.path_in_vcs)'; do
-  jq "$edit" "$scratch/accepted-vcs.json" > "$scratch/crate/.cargo_vcs_info.json"
-  reject
-done
-rm "$scratch/crate/.cargo_vcs_info.json"
-reject
 
-# The existing simd exception also uses the shared lookup, without gaining a
-# path restriction that the original exception did not require.
-for name in uuid-simd vsimd; do
-  jq --arg name "$name" '.packages[1] |= (.name=$name | .version="0.8.0" |
-    .repository="https://github.com/Nugine/simd")' "$scratch/accepted.json" > "$scratch/metadata.json"
-  printf '{"git":{"sha1":"d74c030d9dc4f3cae02146d1f497ff62726ef09a"}}\n' \
-    > "$scratch/crate/.cargo_vcs_info.json"
-  collect
-  jq -en --rawfile expected "$supplements/Nugine-simd-MIT.txt" \
-    --rawfile actual "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" \
-    '$actual | contains($expected)' > /dev/null
-  grep -F 'https://github.com/Nugine/simd/blob/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE' \
-    "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-  cp "$scratch/metadata.json" "$scratch/simd.json"
-  for edit in '.version="0.8.1"' '.license="Apache-2.0"' '.repository="https://example.invalid/other"'; do
-    jq ".packages[1] |= ($edit)" "$scratch/simd.json" > "$scratch/metadata.json"
-    reject
-  done
-  cp "$scratch/simd.json" "$scratch/metadata.json"
-  printf '{"git":{"sha1":"wrong"}}\n' > "$scratch/crate/.cargo_vcs_info.json"
-  reject
-done
 
-# Bundled legal text takes precedence over supplements and keeps every notice,
-# even for a version that has not been added to the supplement allowlist.
-jq '.packages[1].version="99.0.0"' "$scratch/accepted.json" > "$scratch/metadata.json"
-printf 'bundled license\n' > "$scratch/crate/LICENSE"
-printf 'bundled notice\n' > "$scratch/crate/NOTICE"
-collect
-for text in 'bundled license' 'bundled notice'; do
-  grep -F "$text" "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-done
-if grep -F 'License supplement source:' "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt"; then
-  printf 'Bundled licenses unexpectedly used a supplement\n' >&2
-  exit 1
-fi
-rm "$scratch/crate/LICENSE" "$scratch/crate/NOTICE"
-reject
-printf 'bundled licence\n' > "$scratch/crate/LICENCE"
-collect
-grep -F 'bundled licence' "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-rm "$scratch/crate/LICENCE"
-# A declared relative license_file outside the usual top-level names is kept.
-mkdir "$scratch/crate/legal"
-printf 'declared nested license\n' > "$scratch/crate/legal/terms.txt"
-jq '.packages[1].license_file="legal/terms.txt"' "$scratch/metadata.json" > "$scratch/relative.json"
-mv "$scratch/relative.json" "$scratch/metadata.json"
-collect
-grep -F 'declared nested license' "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-rm "$scratch/crate/legal/terms.txt"
-reject
+class LicenseContracts(unittest.TestCase):
+    def setUp(self):
+        self.root = scratch / self._testMethodName
+        self.root.mkdir()
+        self.project = self.root / "project"
+        shutil.copytree(scratch / "project", self.project)
+        self.supplements = self.project / "scripts/licenses"
+        self.registry_file = self.supplements / "supplements.json"
+        self.original = json.loads(self.registry_file.read_text(encoding="utf-8"))
+        self.crate = self.root / "registry source"
+        self.crate.mkdir()
+        self.sysroot = self.root / "rust toolchain"
+        self.docs = self.sysroot / "share/doc/rustc"
+        (self.docs / "licenses").mkdir(parents=True)
+        (self.docs / "COPYRIGHT.html").write_bytes(b"toolchain copyright\n")
+        (self.docs / "COPYRIGHT-library.html").write_bytes(b"library copyright\n")
+        (self.docs / "licenses/MIT.txt").write_bytes(b"rust MIT\n")
+        self.rust_sources = self.sysroot / "lib/rustlib/src/rust/library"
+        self.rust_sources.mkdir(parents=True)
+        (self.rust_sources / "LICENSE").write_bytes(b"rust source license\n")
+        self.metadata = json.loads((scratch / "template.json").read_text(encoding="utf-8"))
+        self.package = self.metadata["packages"][1]
+        self.package["manifest_path"] = str(self.crate / "Cargo.toml")
+        self.vcs_path = self.crate / ".cargo_vcs_info.json"
+        self.vcs = {"git": {"sha1": VERSIONS["0.58.6"]}, "path_in_vcs": "crates/jsonschema-regex"}
+        self.write_vcs()
+        self.attempt = 0
 
-cp "$scratch/original-vcs.json" "$scratch/crate/.cargo_vcs_info.json"
-# Cargo and rustc return native Windows paths under Git Bash. Convert both the
-# manifest/license path and sysroot before collecting real files, preserving the
-# same license-text requirement as on macOS/Linux.
-cat > "$scratch/tools/cygpath" <<'EOF'
-#!/bin/sh
-test "$1" = -u
-case "$2" in
-  C:/*) printf '%s/%s\n' "$GSP_LICENSE_DRIVE_ROOT" "${2#C:/}" ;;
-  *) printf '%s\n' "$2" ;;
-esac
-EOF
-chmod +x "$scratch/tools/cygpath"
-export GSP_LICENSE_DRIVE_ROOT="$scratch"
-test_sysroot=C:/sysroot
-printf 'native Windows crate license\n' > "$scratch/crate/LICENSE"
-jq '.packages[1].manifest_path="C:/crate/Cargo.toml" |
-    .packages[1].license_file="C:/crate/LICENSE"' "$scratch/original.json" > "$scratch/metadata.json"
-collect
-grep -F 'native Windows crate license' "$scratch/result-$attempt/THIRD-PARTY-LICENSES.txt" > /dev/null
-rm "$scratch/crate/LICENSE"
-reject
+    def registry(self, entries):
+        self.registry_file.write_text(json.dumps(entries), encoding="utf-8")
+
+    def write_vcs(self):
+        self.vcs_path.write_text(json.dumps(self.vcs), encoding="utf-8")
+
+    def collect(self, check_target=None):
+        self.attempt += 1
+        metadata = self.root / "metadata.json"
+        metadata.write_text(json.dumps(self.metadata), encoding="utf-8")
+        destination = self.root / f"output-{self.attempt}"
+        status = collector.collect(
+            metadata, destination, self.project, check_target=check_target, sysroot=self.sysroot
+        )
+        self.assertEqual(status, 0)
+        return destination
+
+    def notices(self):
+        return (self.collect() / "THIRD-PARTY-LICENSES.txt").read_bytes()
+
+    def assert_rejected(self, reason):
+        with self.assertRaisesRegex(ValueError, reason):
+            self.collect()
+
+    def test_jsonschema_packages_and_versions(self):
+        for version, commit in VERSIONS.items():
+            for name in ("jsonschema-regex", "jsonschema-value"):
+                with self.subTest(version=version, name=name):
+                    self.package.update(name=name, version=version)
+                    self.vcs.update(git={"sha1": commit}, path_in_vcs=f"crates/{name}")
+                    self.write_vcs()
+                    result = self.notices()
+                    self.assertIn(b"Copyright (c) 2020-2026 Dmitry Dygalo", result)
+                    self.assertIn((self.supplements / "jsonschema-MIT.txt").read_bytes(), result)
+                    self.assertIn(f"https://github.com/Stranger6667/jsonschema/blob/{commit}/LICENSE".encode(), result)
+                    for key, value in [
+                        ("name", "unknown"),
+                        *(("version", unlisted) for unlisted in ("0.58.7", "0.59.1", "0.60.0", "0.60.3")),
+                        ("version", next(other for other in VERSIONS if other != version)),
+                        ("license", "Apache-2.0"),
+                        ("repository", "https://example.invalid/other"),
+                    ]:
+                        before, self.package[key] = self.package[key], value
+                        self.assert_rejected("Missing or ambiguous|Invalid license supplement provenance")
+                        self.package[key] = before
+                    saved = copy.deepcopy(self.vcs)
+                    for bad in ({"git": {"sha1": "wrong"}}, {"path_in_vcs": "crates/other"}):
+                        self.vcs.update(bad)
+                        self.write_vcs()
+                        self.assert_rejected("Invalid license supplement provenance")
+                        self.vcs = copy.deepcopy(saved)
+                    self.write_vcs()
+
+    def test_supplement_table_and_bytes(self):
+        entries = copy.deepcopy(self.original)
+        entries.append(copy.deepcopy(entries[1]))
+        self.registry(entries)
+        self.assert_rejected("Missing or ambiguous license supplement")
+        self.registry([entry for entry in self.original if "Stranger6667" not in entry["repository"]])
+        self.assert_rejected("Missing or ambiguous license supplement")
+        for checksum in ("wrong", "0" * 64, self.original[1]["sha256"].upper()):
+            entries = copy.deepcopy(self.original)
+            entries[1]["sha256"] = checksum
+            self.registry(entries)
+            if checksum == self.original[1]["sha256"].upper():
+                self.notices()
+            else:
+                self.assert_rejected("Invalid license supplement checksum")
+        self.registry(self.original)
+        file = self.supplements / "jsonschema-MIT.txt"
+        original = file.read_bytes()
+        file.unlink()
+        self.assert_rejected("Missing or unreadable license text")
+        file.write_bytes(b"altered license text\n")
+        self.assert_rejected("Invalid license supplement checksum")
+        file.write_bytes(original)
+        for key in ("git", "path_in_vcs"):
+            saved = self.vcs.pop(key)
+            self.write_vcs()
+            self.assert_rejected("Invalid license supplement provenance")
+            self.vcs[key] = saved
+        self.vcs_path.unlink()
+        self.assert_rejected("Invalid license supplement provenance")
+
+    def test_simd_without_path_restriction(self):
+        repository = "https://github.com/Nugine/simd"
+        commit = "d74c030d9dc4f3cae02146d1f497ff62726ef09a"
+        for name in ("uuid-simd", "vsimd"):
+            with self.subTest(name=name):
+                self.package.update(name=name, version="0.8.0", repository=repository)
+                self.vcs = {"git": {"sha1": commit}}
+                self.write_vcs()
+                notices = self.notices()
+                self.assertIn((self.supplements / "Nugine-simd-MIT.txt").read_bytes(), notices)
+                self.assertIn(f"{repository}/blob/{commit}/LICENSE".encode(), notices)
+                for key, value in (("version", "0.8.1"), ("license", "Apache-2.0"), ("repository", "https://example.invalid")):
+                    before, self.package[key] = self.package[key], value
+                    self.assert_rejected("Missing or ambiguous license supplement")
+                    self.package[key] = before
+                self.vcs = {"git": {"sha1": "wrong"}}
+                self.write_vcs()
+                self.assert_rejected("Invalid license supplement provenance")
+
+    def test_bundled_and_declared_notices(self):
+        self.package["version"] = "99.0.0"
+        files = {
+            "LICENSE": b"bundled license\n",
+            "NOTICE": b"bundled notice\r\n",
+            "LICENCE": b"bundled licence\n",
+        }
+        for name, content in files.items():
+            (self.crate / name).write_bytes(content)
+        result = self.notices()
+        for content in files.values():
+            self.assertIn(content, result)
+        self.assertNotIn(b"License supplement source:", result)
+        for name in files:
+            (self.crate / name).unlink()
+        self.assert_rejected("Missing or ambiguous license supplement")
+
+        declared = self.crate / "legal/terms.txt"
+        declared.parent.mkdir()
+        declared.write_bytes(b"declared nested license\n")
+        # On Windows str(path) has a drive/backslashes and as_posix() keeps the drive
+        # with forward slashes. Accept either form in metadata and sysroot paths.
+        for location in ("legal/terms.txt", str(declared), declared.as_posix()):
+            self.package["license_file"] = location
+            self.assertIn(b"declared nested license", self.notices())
+        declared.unlink()
+        self.assert_rejected("Missing or unreadable license text")
+
+    def test_full_artifact_inventory(self):
+        output = self.collect()
+        expected = {key: self.package.get(key) for key in collector.INVENTORY_FIELDS}
+        self.assertEqual(collector.read_json(output / "dependencies.json"), [expected])
+        self.assertEqual((output / "NotoSansJP-OFL.txt").read_bytes(), (self.project / "assets/OFL.txt").read_bytes())
+        rust = output / "rust"
+        for name in ("COPYRIGHT.html", "COPYRIGHT-library.html", "licenses/MIT.txt"):
+            self.assertEqual((rust / name).read_bytes(), (self.docs / name).read_bytes())
+        self.assertEqual((rust / "SOURCE-LICENSES.txt").read_bytes(), b"\n--- LICENSE ---\nrust source license\n\n")
+        (self.rust_sources / "LICENSE").unlink()
+        self.assert_rejected("Rust source licenses missing")
+        (self.docs / "COPYRIGHT.html").unlink()
+        self.assert_rejected("Rust license inventory missing")
+
+    def test_declared_license_is_required(self):
+        self.package["license"] = ""
+        with self.assertRaisesRegex(ValueError, "Missing declared license"):
+            self.collect(check_target="test-target")
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0]])
+PY
 printf 'License supplement contracts passed\n'
