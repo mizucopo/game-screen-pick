@@ -1,6 +1,7 @@
 # Brave 検索と Game Context
 
-`--game-title` の Context 生成は固定の Brave Web Search を使い、取得した根拠を共通 OpenAI 互換 client に渡す。
+「ゲーム名から検索」は、固定の Brave Web Search を使う。
+取得した根拠を共通 OpenAI 互換 client に渡して Context を生成する。
 ゲームの同定、ジャンル、進行構造、代表的な画面、選定上の優先事項、参照 URL を JSON にまとめる。
 同名作品の混同、曖昧な同定、未解決の矛盾、検索根拠にない参照 URL は成功扱いしない。
 必要項目を `unknown` / `情報不足` や「提供された根拠から特定できない」等の明示的な欠落文で埋めた応答も拒否する。
@@ -15,22 +16,22 @@ JSON と mock の合格は、実モデルの画像・動画理解や生成内容
 一般の [Search API Terms of Use](https://api-dashboard.search.brave.com/terms-of-service) は 2026-09-01 更新で、一時利用以外の保存、派生物、モデルの作成・評価・改善等に制約がある。
 ここから通常推論が一律禁止されると解釈するものではないが、個別の Order Form / 適用契約による権利を確認せず、公開説明だけで許可済みと扱わない。
 
-本対応では利用者のアカウント契約を取得・検証していない。以下の宣言は利用者が適用契約を確認した記録であり、CLI が契約内容や契約締結を検証した証明ではない。
+本対応では利用者のアカウント契約を取得・検証していない。以下の宣言は利用者が適用契約を確認した記録であり、アプリが契約内容や契約締結を検証した証明ではない。
 契約本文・キー・非公開の個人情報を設定に貼らず、ローカルの確認記録 ID や必要な範囲の参照を使う。
 
-| 設定 | 意味 |
-| --- | --- |
-| `quota_stop_confirmed` + `quota_contract_reference` | 対象アカウントの無料枠上限で provider が停止し、paid overage を発生させないことを確認した宣言と参照 |
-| `context_generation_confirmed` + `context_contract_reference` | 検索根拠を選択 backend に渡して Game Context を生成する用途の権利を確認した宣言と参照 |
+| 設定                                                                   | 意味                                                                                                 |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `quota_stop_confirmed` + `quota_contract_reference`                    | 対象アカウントの無料枠上限で provider が停止し、paid overage を発生させないことを確認した宣言と参照  |
+| `context_generation_confirmed` + `context_contract_reference`          | 検索根拠を選択 backend に渡して Game Context を生成する用途の権利を確認した宣言と参照                |
 | `generated_context_persistence_allowed` + `storage_contract_reference` | 生成文・引用 URL と下流の cache / report に含まれる生成 Context を保存できることを確認した宣言と参照 |
 
 保存は既定で `false`。保存権の確認がない場合、検索・生成を一時的に行うための権利宣言だけでは保存を有効にできない。
 未確認の quota または生成用途の宣言は、タイトル指定の実行を外部操作前に停止する。
 Context 直接指定は Brave を利用しないので、未確認の Brave 設定を残していても利用できる。
-本 CLI は契約の変更、paid plan の申込、billing 設定変更をしない。
 
 ## 設定
 
+アプリでは「接続設定・詳細設定」で適用契約を入力するか、Brave の契約を記載した TOML を読み込む。
 `[brave]` は任意の section。未知の key、文字列の boolean / 数値、範囲外値を拒否する。
 キーは `api_key`、省略時は `GAME_SCREEN_PICK_BRAVE_API_KEY`。Debug、cache identity、診断にはキーを含めない。
 以下は設定名を示す未確認の例であり、そのまま検索を許可する設定ではない。

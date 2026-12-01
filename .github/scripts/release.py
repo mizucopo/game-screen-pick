@@ -651,10 +651,25 @@ def update_versions(git, tree, policy, version, revision):
     return git.patch_tree(tree, changes)
 
 
+class GitHubTemporaryError(PreparationError):
+    """A gateway failure or network timeout."""
+
+
 class GitHub:
+    ASSOCIATION_BATCH_SIZE = 50
+    ASSOCIATION_SMALL_BATCH_SIZE = 10
+    ASSOCIATION_PAGE_SIZE = 100
+    ASSOCIATION_SMALL_PAGE_SIZE = 25
+    ASSOCIATION_FAILURE_LIMIT = 12
+    ASSOCIATION_RECOVERY_LIMIT = 100
+
     def __init__(self, repository=None):
         self.repository = repository or os.environ["GITHUB_REPOSITORY"]
         self.root = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+        self.association_batch_size = self.ASSOCIATION_BATCH_SIZE
+        self.association_page_size = self.ASSOCIATION_PAGE_SIZE
+        self.association_failures = 0
+        self.association_recovery_requests = 0
 
     def api(self, path, method="GET", payload=None, missing=False, raw=False):
         url = (
@@ -683,14 +698,25 @@ class GitHub:
             with request.urlopen(req, timeout=30) as response:  # nosec B310
                 body = response.read()
         except error.HTTPError as exc:
+            exc.close()
             if missing and exc.code == 404:
                 return None
+            if exc.code in {502, 503, 504}:
+                raise GitHubTemporaryError(
+                    f"GitHub API {method} {path}: HTTP {exc.code}"
+                ) from None
             raise PreparationError(
                 f"GitHub API {method} {path}: HTTP {exc.code}; "
                 "check token and permissions"
-            ) from exc
+            ) from None
         except error.URLError as exc:
-            raise PreparationError(f"GitHub API unavailable: {exc.reason}") from exc
+            if isinstance(exc.reason, TimeoutError):
+                raise GitHubTemporaryError("GitHub API communication timeout") from None
+            raise PreparationError(
+                f"GitHub API unavailable: {type(exc.reason).__name__}"
+            ) from None
+        except TimeoutError:
+            raise GitHubTemporaryError("GitHub API communication timeout") from None
         if raw:
             return body.decode()
         if not body:
@@ -716,55 +742,127 @@ class GitHub:
         for _, candidates in self.commit_associations(commits):
             yield from candidates
 
-    def commit_associations(self, commits):
+    def _association_repository(self, pending):
+        if self.association_failures:
+            # Include successful requests after a timeout, even after splitting.
+            require(
+                self.association_recovery_requests < self.ASSOCIATION_RECOVERY_LIMIT,
+                "GitHub commit association recovery request budget exhausted",
+            )
+            self.association_recovery_requests += 1
         owner, name = self.repository.split("/")
-        for start in range(0, len(commits), 50):
-            batch = commits[start : start + 50]
+        declarations = ["$owner:String!", "$name:String!"]
+        variables = {"owner": owner, "name": name}
+        fields = []
+        for alias, (sha, cursor) in pending.items():
+            declarations.extend([f"${alias}:GitObjectID!", f"${alias}After:String"])
+            variables.update({alias: sha, alias + "After": cursor})
+            fields.append(
+                f"{alias}:object(oid:${alias}) "
+                "{ ... on Commit { "
+                f"associatedPullRequests(first:{self.association_page_size},"
+                f"after:${alias}After) "
+                "{ nodes { number merged baseRefName } "
+                "pageInfo { hasNextPage endCursor } } } }"
+            )
+        query = (
+            f"query({','.join(declarations)}) "
+            "{ repository(owner:$owner,name:$name) { " + " ".join(fields) + " } }"
+        )
+        try:
+            result = self.api(
+                "/graphql",
+                method="POST",
+                payload={"query": query, "variables": variables},
+            )
+        except ValueError:
+            raise PreparationError("Invalid GitHub commit association JSON") from None
+        require(
+            isinstance(result, dict) and not result.get("errors"),
+            "GitHub commit association query failed",
+        )
+        data = result.get("data")
+        repository = data.get("repository") if isinstance(data, dict) else None
+        require(
+            isinstance(repository, dict) and repository,
+            "GitHub commit association repository unavailable",
+        )
+        return repository
+
+    def _association_results(self, pending):
+        remaining = list(pending.items())
+        start = 0
+        attempt = 1
+        recovering = False
+        while start < len(remaining):
+            chunk = dict(remaining[start : start + self.association_batch_size])
+            try:
+                repository = self._association_repository(chunk)
+            except GitHubTemporaryError as exc:
+                recovering = True
+                self.association_failures += 1
+                print(
+                    f"{exc} during commit association lookup "
+                    f"(attempt {attempt}/3, {len(chunk)} commits, "
+                    f"page size {self.association_page_size})",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                # The limit covers all batches, pages and recalculations.
+                if self.association_failures >= self.ASSOCIATION_FAILURE_LIMIT:
+                    raise PreparationError(
+                        "GitHub commit association retry budget exhausted "
+                        f"after {self.association_failures} temporary failures"
+                    ) from None
+                if attempt < 3:
+                    time.sleep(attempt)
+                    attempt += 1
+                    continue
+                if len(chunk) > 1:
+                    self.association_batch_size = (
+                        self.ASSOCIATION_SMALL_BATCH_SIZE
+                        if len(chunk) > self.ASSOCIATION_SMALL_BATCH_SIZE
+                        else 1
+                    )
+                elif self.association_page_size > self.ASSOCIATION_SMALL_PAGE_SIZE:
+                    self.association_page_size = self.ASSOCIATION_SMALL_PAGE_SIZE
+                else:
+                    raise PreparationError(
+                        "GitHub API could not return commit associations "
+                        "for a single commit with a reduced page size"
+                    ) from None
+                print(
+                    "GitHub commit association lookup reduced to "
+                    f"{self.association_batch_size} commits per query and "
+                    f"{self.association_page_size} PRs per page",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                attempt = 1
+                continue
+            if recovering:
+                print(
+                    f"GitHub commit association API responded on attempt {attempt}/3 "
+                    f"for {len(chunk)} commits "
+                    f"(page size {self.association_page_size})",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            for alias, (sha, cursor) in chunk.items():
+                yield alias, sha, cursor, repository.get(alias)
+            start += len(chunk)
+            attempt = 1
+            recovering = False
+
+    def commit_associations(self, commits):
+        batch_size = self.ASSOCIATION_BATCH_SIZE
+        for start in range(0, len(commits), batch_size):
+            batch = commits[start : start + batch_size]
             associations = {sha: [] for sha in batch}
             pending = {f"c{index}": (sha, None) for index, sha in enumerate(batch)}
             for _ in range(1000):
-                declarations = ["$owner:String!", "$name:String!"]
-                variables = {"owner": owner, "name": name}
-                fields = []
-                for alias, (sha, cursor) in pending.items():
-                    declarations.extend(
-                        [f"${alias}:GitObjectID!", f"${alias}After:String"]
-                    )
-                    variables.update({alias: sha, alias + "After": cursor})
-                    fields.append(
-                        f"{alias}:object(oid:${alias}) "
-                        "{ ... on Commit { "
-                        f"associatedPullRequests(first:100,after:${alias}After) "
-                        "{ nodes { number merged baseRefName } "
-                        "pageInfo { hasNextPage endCursor } } } }"
-                    )
-                query = (
-                    f"query({','.join(declarations)}) "
-                    "{ repository(owner:$owner,name:$name) { "
-                    + " ".join(fields)
-                    + " } }"
-                )
-                result = self.api(
-                    "/graphql",
-                    method="POST",
-                    payload={
-                        "query": query,
-                        "variables": variables,
-                    },
-                )
-                require(
-                    isinstance(result, dict) and not result.get("errors"),
-                    "GitHub commit association query failed",
-                )
-                data = result.get("data")
-                repository = data.get("repository") if isinstance(data, dict) else None
-                require(
-                    isinstance(repository, dict) and repository,
-                    "GitHub commit association repository unavailable",
-                )
                 following = {}
-                for alias, (sha, cursor) in pending.items():
-                    commit = repository.get(alias)
+                for alias, sha, cursor, commit in self._association_results(pending):
                     connection = (
                         commit.get("associatedPullRequests")
                         if isinstance(commit, dict)
@@ -1337,6 +1435,12 @@ def preparation_input(git, gh, run_id, control_commit=None):
 
         if controls(control_commit) != controls(main):
             # The newer push has its own queued run with the updated workflow.
+            print(
+                "::notice::Release skipped because main has updated release "
+                "workflows, scripts, or settings; this run will not publish.",
+                file=sys.stderr,
+                flush=True,
+            )
             return None
     last = history[0] if history else None
     if last and last.get("tag_numbering"):
@@ -2571,6 +2675,279 @@ def latest(git, gh, commit):
     raise PreparationError("No completed release exists on main")
 
 
+TAURI_RECEIPT = "Repo-Template-Tauri-Distribution"
+TAURI_WORKFLOW = ".github/workflows/tauri-build.yml"
+TAURI_GRACE_SECONDS = 3600
+TAURI_RETRY_MAX_AGE = 29 * 86400
+HOSTED_RUNNER_UNACQUIRED = (
+    "The job was not acquired by Runner of type hosted even after multiple attempts"
+)
+TAURI_PLATFORMS = ["linux-x86_64", "windows-x64", "windows-arm64", "macos-arm64"]
+TAURI_RELEASE_PLATFORMS = ["linux-x86_64", "windows-x64", "windows-arm64", "macos-arm64"]
+REPOSITORY_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+RELEASE_ALERT_BOT = "github-actions[bot]"
+
+
+def tauri_tag_trailers(plan, version, run_id, head, event_path):
+    event = json.loads(event_path.read_text())
+    repository = event["repository"]["full_name"]
+    require(
+        isinstance(repository, str) and REPOSITORY_NAME.fullmatch(repository),
+        "Invalid Tauri event repository",
+    )
+    receipt = {
+        "repository": repository,
+        "head": head,
+        "run": run_id,
+        "platforms": TAURI_RELEASE_PLATFORMS,
+        "version": version,
+        "prerelease": plan["is_prerelease"],
+    }
+    # This annotation is pushed with the tag, even if prepare is cancelled
+    # before it emits outputs. Keep the numbering tag's subject intact.
+    return f"\n{TAURI_RECEIPT}: {canonical(receipt).decode().strip()}\n"
+
+
+def tauri_tag_annotations(git):
+    rows = git.command(
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(taggerdate:unix)%00"
+        f"%(trailers:key={TAURI_RECEIPT},valueonly,unfold)%00",
+        "refs/tags",
+    )
+    return [row for row in rows.split(b"\0\n") if row.rpartition(b"\0")[2].strip()]
+
+
+def tauri_tag_receipt(git, row):
+    ref, oid, commit, created, receipt_json = row.decode().split("\0")
+    tag = ref.removeprefix("refs/tags/")
+    receipt = json.loads(receipt_json)
+    require(
+        SEMVER.fullmatch(tag)
+        and SHA.fullmatch(oid)
+        and SHA.fullmatch(commit)
+        and created.isdecimal()
+        and REPOSITORY_NAME.fullmatch(receipt["repository"])
+        and SHA.fullmatch(receipt["head"])
+        and re.fullmatch(r"[1-9][0-9]*", receipt["run"])
+        and receipt["version"] == tag
+        and type(receipt["prerelease"]) is bool
+        and isinstance(receipt["platforms"], list)
+        and bool(receipt["platforms"])
+        and len(set(receipt["platforms"])) == len(receipt["platforms"])
+        and set(receipt["platforms"]) <= set(TAURI_PLATFORMS),
+        f"Invalid Tauri distribution annotation on {tag!r}",
+    )
+    record = record_at(git, commit)
+    require(
+        record and record["Tag"] == tag and record["Run"] == receipt["run"]
+        and publication_at(git, commit)["is_prerelease"] == receipt["prerelease"],
+        f"Tauri tag {tag} does not match its numbering record",
+    )
+    return {
+        **receipt, "tag": tag, "oid": oid, "commit": commit, "created": int(created),
+    }
+
+
+def tauri_release_state(receipt, releases):
+    tag = receipt["tag"]
+    matches = [release for release in releases if release["tag_name"] == tag]
+    require(len(matches) <= 1, f"Multiple GitHub Releases match Tauri tag {tag}")
+    release = matches[0] if matches else None
+    uploaded = set()
+    if release is not None:
+        require(
+            type(release["draft"]) is bool
+            and type(release["prerelease"]) is bool
+            and isinstance(release["assets"], list),
+            f"Invalid GitHub Release state for {tag}",
+        )
+        uploaded = {
+            asset["name"] for asset in release["assets"]
+            if asset["state"] == "uploaded"
+            and type(asset["size"]) is int and asset["size"] > 0
+        }
+    name = receipt["repository"].split("/")[1]
+    missing = [
+        zip_name for platform in receipt["platforms"]
+        if (zip_name := f"{name}-{receipt['version']}-{platform}.zip") not in uploaded
+    ]
+    if release is None:
+        return "unpublished", missing, False
+    if release["draft"]:
+        return "draft", missing, False
+    if release["prerelease"] != receipt["prerelease"]:
+        return "published with unexpected prerelease setting", missing, True
+    return ("published with missing ZIPs" if missing else "complete"), missing, True
+
+
+def tauri_original_run(gh, receipt):
+    run_id = receipt["run"]
+    run = gh.repo(f"/actions/runs/{run_id}", missing=True)
+    if run and (
+        run["id"] == int(run_id)
+        and run["head_sha"] == receipt["head"]
+        and run["head_branch"] == "main"
+        and run["path"] == TAURI_WORKFLOW
+        and run["event"] in {"push", "workflow_dispatch"}
+    ):
+        return run
+    return None
+
+
+def tauri_confirmed_runner_failure(gh, receipt):
+    allowed = {"preflight", "quality", "publish"}
+    allowed.update(f"Build {platform}" for platform in receipt["platforms"])
+    jobs = gh.pages(f"/actions/runs/{receipt['run']}/attempts/1/jobs", key="jobs")
+    failed = [job for job in jobs if job["conclusion"] not in {"success", "skipped"}]
+    if not failed or any(
+        job["name"] not in allowed
+        or job["status"] != "completed"
+        or job["conclusion"] not in {"failure", "cancelled"}
+        or job["runner_id"] != 0
+        or job["runner_name"] not in {"", None}
+        or job["steps"] != []
+        for job in failed
+    ):
+        return False
+    for job in failed:
+        check = gh.repo(f"/check-runs/{job['id']}")
+        if (
+            check["app"]["slug"] != "github-actions"
+            or check["head_sha"] != receipt["head"]
+            or check["status"] != "completed"
+            or check["conclusion"] != job["conclusion"]
+        ):
+            return False
+        failures = {
+            item["message"] for item in gh.pages(f"/check-runs/{job['id']}/annotations")
+            if item["annotation_level"] == "failure"
+        }
+        if failures != {HOSTED_RUNNER_UNACQUIRED}:
+            return False
+    return True
+
+
+def tauri_retry(gh, receipt):
+    run_id, tag, commit = receipt["run"], receipt["tag"], receipt["commit"]
+    context = f"repo-template/tauri-retry/{run_id}"
+    try:
+        statuses = gh.pages(f"/commits/{commit}/statuses")
+        if any(status["context"] == context for status in statuses):
+            return False
+        if not tauri_confirmed_runner_failure(gh, receipt):
+            return False
+        ref = gh.repo(f"/git/ref/tags/{parse.quote(tag, safe='')}", missing=True)
+        if (
+            not ref
+            or ref["object"]["type"] != "tag"
+            or ref["object"]["sha"] != receipt["oid"]
+        ):
+            return False
+        # Reserve before POST so a lost response cannot cause a second attempt.
+        gh.repo(f"/statuses/{commit}", method="POST", payload={
+            "state": "success",
+            "context": context,
+            "description": "Automatic Tauri release retry reserved",
+        })
+    except (PreparationError, KeyError, ValueError, TypeError):
+        # Missing or ambiguous evidence leaves recovery to the maintainer.
+        return False
+    if tauri_release_state(receipt, gh.pages("/releases"))[2]:
+        return False
+    current = tauri_original_run(gh, receipt)
+    if not current or (
+        current["status"], current["conclusion"], current["run_attempt"]
+    ) != (
+        "completed", "failure", 1,
+    ):
+        return False
+    try:
+        gh.repo(f"/actions/runs/{run_id}/rerun-failed-jobs", method="POST")
+        print(f"Requested failed-job rerun for Tauri tag {tag} (run {run_id})")
+    except PreparationError:
+        print(
+            f"::warning::Could not confirm the retry request for Tauri tag "
+            f"{tag} (run {run_id})"
+        )
+    # Check the resulting attempt in the next independent scan.
+    return True
+
+
+def tauri_alert(gh, receipt, state, missing, run):
+    tag, run_id = receipt["tag"], receipt["run"]
+    fingerprint = hashlib.sha256(canonical([tag, state, sorted(missing)])).hexdigest()
+    marker = f"<!-- repo-template:tauri-release-alert:{fingerprint} -->"
+    creator = parse.quote(RELEASE_ALERT_BOT, safe="")
+    if any(
+        issue.get("user", {}).get("login") == RELEASE_ALERT_BOT
+        and marker in (issue.get("body") or "").splitlines()
+        for issue in gh.pages(f"/issues?state=all&creator={creator}")
+    ):
+        return
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    url = f"{server}/{gh.repository}/actions/runs/{run_id}"
+    missing_list = "\n".join(f"- `{name}`" for name in missing) or "- None"
+    result = run["conclusion"] if run else "unavailable"
+    gh.repo("/issues", method="POST", payload={
+        "title": f"Tauri release {tag} is {state}",
+        "body": (
+            f"Tag `{tag}` is {state}.\n\n"
+            f"Required ZIPs missing or incompletely uploaded\n{missing_list}\n\n"
+            f"Original Actions run ({result})\n{url}\n\n{marker}"
+        ),
+    })
+
+
+def monitor_tauri_releases(git, gh, now):
+    annotations = tauri_tag_annotations(git)
+    if not annotations:
+        return
+    releases = gh.pages("/releases")
+    failed = False
+    for annotation in annotations:
+        try:
+            receipt = tauri_tag_receipt(git, annotation)
+            monitor_tauri_release(gh, receipt, releases, now)
+        except (PreparationError, KeyError, ValueError, TypeError, OSError) as exc:
+            tag = annotation.partition(b"\0")[0].decode(errors="replace")
+            print(
+                f"::error::Could not check Tauri release {tag!r}: {exc}",
+                file=sys.stderr,
+            )
+            failed = True
+    require(not failed, "Some Tauri releases could not be checked")
+
+
+def monitor_tauri_release(gh, receipt, releases, now):
+    state, _, published = tauri_release_state(receipt, releases)
+    if state == "complete":
+        return
+    run = tauri_original_run(gh, receipt)
+    age = now - receipt["created"]
+    if not tauri_release_due(run, age):
+        return
+    if (
+        not published
+        and run and run["conclusion"] == "failure" and run["run_attempt"] == 1
+        and age < TAURI_RETRY_MAX_AGE
+        and tauri_retry(gh, receipt)
+    ):
+        return
+    # Re-read after checking for a retry or a concurrent manual recovery.
+    run = tauri_original_run(gh, receipt)
+    if not tauri_release_due(run, age):
+        return
+    state, missing, _ = tauri_release_state(receipt, gh.pages("/releases"))
+    if state != "complete":
+        tauri_alert(gh, receipt, state, missing, run)
+
+
+def tauri_release_due(run, age):
+    if run and run["status"] != "completed":
+        return False
+    return age >= TAURI_GRACE_SECONDS or bool(run and run["conclusion"] != "success")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -2591,6 +2968,7 @@ def main():
             "rust-build",
             "create",
             "notes",
+            "tauri-monitor",
         ],
     )
     parser.add_argument("--root", default=".")
@@ -2618,11 +2996,20 @@ def main():
             classification(pr)
         return
     require(os.environ.get("GITHUB_REF") == "refs/heads/main", "Release requires main")
+    if args.action == "tauri-monitor":
+        monitor_tauri_releases(git, gh, time.time())
+        return
     if args.action == "intent":
         values = intent(git, gh, os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_SHA"])
     elif args.action == "prepare":
         run_id, control_commit = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_SHA"]
-        values = prepare(git, gh, run_id, control_commit)
+        values = prepare(
+            git, gh, run_id, control_commit,
+            tag_trailers=lambda plan, version: tauri_tag_trailers(
+                plan, version, run_id, control_commit,
+                Path(os.environ["GITHUB_EVENT_PATH"]),
+            ),
+        )
     else:
         plan = checkout_plan(git)
         if args.action == "plan":

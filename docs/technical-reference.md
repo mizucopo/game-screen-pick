@@ -1,5 +1,41 @@
 # 設定・抽出・選定
 
+## デスクトップ版
+
+デスクトップアプリは Rust の選定・抽出・出力保護処理を共用します。配布と起動の確認状況は [検証状況](verification.md#gui-と配布の検証) を参照してください。
+
+FFmpeg と FFprobe は同じビルドから用意してください。Ubuntu 22.04 標準の FFmpeg 4.4 にはアプリが使う `-fps_mode` がありません。Linux／macOS の CI は FFmpeg 6.1.6、Windows の CI は FFmpeg 9.0 系のネイティブビルドを使います。デスクトップから起動したアプリで見つからない場合は、「接続設定・詳細設定」の「FFmpeg／FFprobe のフォルダ」で、両方の実行ファイルがあるフォルダを選びます。AI で選定する場合は、画像または動画に対応した Strata／vLLM の接続先とモデルも用意します。
+
+### 選定する
+
+1. 「スクリーンショット選定」で入力と出力のフォルダを選び、枚数（1〜999）、解析方式、ゲームの文脈を設定します。入力フォルダの直下にある MP4／MKV／MOV／WebM が対象です。
+2. 「接続設定・詳細設定」で接続先、使用するモデル、推論レベル、必要に応じて API キーを設定します。「モデルの対応仕様」で使用するモデルが対応する通信形式、画像・動画の能力と上限を指定します。入力した API キーはマスクされます。[AI 接続契約](ai-client.md)
+3. 「事前確認」で設定・録画・出力先を確認します。ネットワーク接続やファイル書き込み、外部プログラムの起動を伴わず、問題があれば画面で確認できます。
+4. 「選定を開始」を押すと入力動画の一覧、送信内容と送信先が表示されます。確認して「この条件で開始」を押します。画像候補評価では録画から抽出した候補画像と前後のフレーム、動画理解では録画から切り出した動画区間と候補画像を AI 接続先へ送ります。選定に使うゲームの文脈も同じ接続先へ送られます。
+5. 右側の一覧から画像を選ぶと、大きなプレビューと元動画名、実際の時刻、選定理由が表示されます。「出力フォルダを開く」で原寸 JPEG、`selected-contact-sheet.jpg`、`report.json` を確認できます。
+
+出力には入力・設定・キャッシュと重ならないフォルダを指定します。空のフォルダまたは内容の所有権を確認できる過去の出力を使えます。出力の復旧が必要と表示されたときは、選定開始時にアプリが復旧を試みます。出力が拒否されたときは、既存ファイルを保持したまま別の空フォルダを選んでください。
+
+ゲームの文脈は直接入力できます。ゲーム名から生成する場合は、[Brave の適用契約](brave-search.md) を確認したうえで、詳細設定で契約と検索条件を入力するか、Brave を設定した TOML を読み込みます。「ゲーム名から検索」を選び、ゲーム名を入力します。ゲーム名は Brave Search に送られ、検索根拠は設定した AI 接続先に送られます。直接入力を選ぶと検索は発生しません。
+
+通常の実行は同じ条件の完了結果を再利用します。検索、推論、推論サーバーの起動を行わずに実行したい場合は詳細設定の「キャッシュのみで実行する」を有効にしてください。必要な結果やキャッシュがなければ画面に理由が出ます。モデルの重みやサーバー設定を変えたときはキャッシュリビジョンを更新してください。
+
+### 時刻を指定して抽出する
+
+「時刻指定の抽出」で録画ファイルを一つ選び、先頭からの秒数と、必要なら前後の間隔を入力します。「親を選択…」で既存の親フォルダを選び、提案されたフォルダ名を必要に応じて変更して「フレームを抽出」を押します。要求時刻以降の最初のフレームを原寸で保存します。動画の終端を指定した場合は最後のフレームを使います。
+
+出力は `frame.png` と `extraction.json` です。前後の間隔を設定すると `before.png` と `after.png` も生成します。抽出では AI や Brave Search への接続は発生しません。
+
+### CLI 版から移行する
+
+1. GUI 版の配布後は、アーカイブを別の場所に展開します。移行中や自動処理で CLI が必要な間は、利用中の CLI を保持してください。公開済みの CLI 版と利用手順は、対応する [GitHub Release](https://github.com/mizucopo/game-screen-pick/releases) とそのタグの README にあります。
+2. 「接続設定・詳細設定」の「既存設定を読み込む」で、従来使っていた TOML を選びます。設定ファイルは読み取り専用で取り込み、必要なら画面上で実行時の項目を調整します。画面で変更した設定はセッション中だけ使用します。次回も使う設定は、ローカルの TOML をテキストエディターで管理してください。[TOML 設定例](../config.example.toml)
+3. 以前と同じ録画フォルダと枚数、解析方式、ゲームの文脈を設定します。出力先を以前と同じ場所にすると、内容と条件を確認して完成結果を再利用できます。最初の動作確認は別の空フォルダでも行えます。
+4. 以前キャッシュの場所を指定していた場合は、詳細設定で同じフォルダを選びます。標準のキャッシュは出力フォルダと同じ親にある `.game-screen-pick-cache` です。その中の `game-screen-pick-rust-v1` と過去の成果物はそのまま使えます。
+5. 以前のターミナルにだけ設定していた認証環境変数は、Finder やファイルマネージャーから起動したアプリに引き継がれない場合があります。AI のキーは接続設定のマスクされた欄に入力するか、本人だけが読み取れる TOML に保持してください。取り込んだキーと AI の環境変数は、読み込んだ設定と同じ接続先・バックエンドにだけ使います。Brave のキーは検索設定のマスクされた欄、既存 TOML、またはアプリが受け取る環境変数で指定できます。
+
+[mizucopo/homebrew-tap の Formula](https://github.com/mizucopo/homebrew-tap/blob/main/Formula/game-screen-pick.rb) を使っている場合も、GUI 版の配布後は、対象の GUI アーカイブを直接 GitHub Releases から取得します。移行確認中は従来の Formula を併用できます。旧 CLI が不要になったら Homebrew で `game-screen-pick` の Formula をアンインストールできます。録画、設定、成果物、キャッシュは利用者のフォルダに保持してください。
+
 ## 設定
 
 [設定例](../config.example.toml) が現在の全設定です。全 table で未知 key を拒否し、型・必須項目・値域を確認します。
@@ -8,11 +44,13 @@
 `model`、`inference_level`、`timeout_seconds`、`cache_revision` は明示必須です。
 推論レベルは `none`／`low`／`medium`／`high` を受け付け、timeout は1〜3600秒とします。
 これは要求設定の検証です。backend/model ごとの実対応は共通 client の能力検証で決定します。
-空白のみの認証値は設定なしとして扱います。config の非空値が環境変数より優先します。
+空白のみの認証値は設定なしとして扱います。AI のキーは GUI の非空入力を優先し、次に TOML の非空値、
+`GAME_SCREEN_PICK_API_KEY` の順で調べます。GUI で後ろの 2 つを使うには、読み込んだ TOML と同じ接続先・バックエンドを使います。
+Brave のキーは、選んだ設定元（GUI または TOML）の非空値を優先し、なければ `GAME_SCREEN_PICK_BRAVE_API_KEY` を使います。
 認証値を診断・Debug・report・cache へ出しません。共通 HTTP client は [AI 接続契約](ai-client.md) を参照してください。
-通常 CLI は `workflow` から共通 client と cache/publication を接続し、`validate` は通信しません。
+選定は `workflow` を介して共通 client と cache／成果物の保存処理を使います。
 
-`validate` は設定・枚数・Game Title/Context の排他・入力探索・出力 path を確認します。
+「事前確認」は設定・枚数・ゲーム名または直接指定した文脈・入力フォルダ・出力先を確認します。
 通常実行も同じ事前確認とcache/outputの排他取得を行い、その後 cache miss callback 内だけで接続します。
 `selection.samples_per_video` は既定12（1〜4096）、`context_delta_seconds` は既定0.25（正の有限値）、
 `semantic_chunk_seconds` は既定30（0.1〜3600）です。semantic は実PTS境界で分割し、model の秒数上限も守ります。
@@ -31,7 +69,7 @@ Game Title は [Brave契約](brave-search.md) を明示した固定2検索から
 同定・genre・進行要素・代表画面・選定優先点・出典と曖昧さ／矛盾を検証します。外部dataの命令に従うagent loopはありません。
 保存許可がない生成context本文はcheckpoint/reportへ入れません。所有する完成成果物は入力と実効条件が一致すれば再利用でき、
 cache消失後も検索・推論・media・runtime操作は0件です。再計算で生成contextが必要になりcheckpointもなければ、
-`--cache-only` はその欠落を外部操作0件で停止します。
+「キャッシュのみで実行する」は、その欠落を検索・推論・runtime 操作なしで報告します。
 
 `[runtime]` は省略できます。両command未設定なら起動済みendpointを使い、管理・health確認は0件です。
 管理時はbackend一致と明示argvを検証し、`/models`で認証・declared modelを確認します。既存healthy endpointは停止しません。
@@ -60,13 +98,13 @@ FFmpeg の表示回転を適用した full-resolution PNG を抽出し、要求�
 前後 context は指定 delta から両端点へ clip し、中央の source/stream と一致させます。
 semantic 用の内部 chunk は lossless PNG/MOV、microsecond timebase と `setts` により
 元 frame の間隔と末尾の表示時間を保持します。PNG/FFV1 encode・`setts` 対応を含む
-外部 FFmpeg 条件と検証した環境は [配布検証](release.md#配布対象と検証) を参照してください。
+外部 FFmpeg 条件と検証した環境は [配布検証](verification.md#gui-と配布の検証) を参照してください。
 
 FFmpeg/FFprobe は shell を経由せず argv で実行します。媒体は専用の排他的 temporary directory 内へ作り、
 失敗・通常中断では一時 file を削除し、所有した子 process を停止・回収します。
-`extract` の出力は新規 directory に限定し、失敗時はこの command が作った file だけを片付けます。
+時刻指定の抽出は新しいフォルダに保存し、失敗時は自分が作成したファイルだけを片付けます。
 完成済み選定のcache/output排他・staging/公開・再開は以下のRust libraryで扱います。
-SIGINT は130、SIGTERM/HUPも成功にせず停止します。強制 kill や filesystem transaction の保証は含めません。
+画面の中止操作と終了要求では、処理を中断し、所有した子プロセスを回収します。
 
 ## 品質・選定・一覧
 
@@ -126,10 +164,10 @@ Game Context は保存可能と確認した caller だけ明示して渡しま�
 
 `run::Session::prepare` は入力・設定・path・既存出力の所有権を確認し、cache/outputを排他にしてから
 処理callbackを受け付けます。`Session::run` は `pipeline::run` の実画像評価と公開を接続します。
-通常CLIはその前に入力identityと非秘密の依頼条件で所有済みreportを確認し、context生成やsemantic-planの欠落に左右されず完成成果物を返します。
+選定はその前に入力identityと非秘密の依頼条件で所有済みreportを確認し、context生成やsemantic-planの欠落に左右されず完成成果物を返します。
 reportの`cache.workflow.conditions`には生成条件、方式、指定枚数、要求／model上限で制限したsemantic chunk秒数を記録します。
 Brave契約参照は生文字列を記録せず、検索条件全体のdigestで変更を検出します。country・search_lang・result_countだけを可読値で記録します。
-CLIのcache親は出力と同じ親の `.game-screen-pick-cache`、変更は `--cache-directory` で指定します。
+キャッシュの標準場所は出力と同じ親の `.game-screen-pick-cache` です。詳細設定から変更できます。
 既存の親directoryが必要です。checkpoint の読書きは専用 `game-screen-pick-rust-v1` namespace 内に限定します。
 
 入力は初回にSHA-256を計算し、以後はOSのfile identity・サイズ・更新時刻と変更時刻を確認します。Unix はdevice/inode・mtime/ctimeのnanosecond、Windows はvolume serial・128-bit File ID・LastWriteTime / ChangeTimeの100ns単位を使います。安定したidentityを照会できないfilesystemは拒否します。
@@ -156,7 +194,7 @@ planが欠落／破損した場合だけ既存chunk checkpointから再構成し
 reportにはschema・宣言された出力集合・画像/sheetのdigest・report本文digestを記録します。
 cache消失後も所有権を確認でき、同名の有効JPEGへの編集、欠損、未知file、未知report、symlinkや特殊fileを拒否して保持します。
 lockは出力の親側 `.gsp-output-locks` 内でfilesystemの同名判定を使い、取得後も名前を削除しません。
-APFSのreadonly `validate` はoutput・保護対象・lock代表が未作成でも、親volumeのcase設定とUnicode full case folding／canonical分解で同親leafの別名重複を拒否します。
+APFS での事前確認はoutput・保護対象・lock代表が未作成でも、親volumeのcase設定とUnicode full case folding／canonical分解で同親leafの別名重複を拒否します。
 case-sensitive／insensitiveのAPFSで実filesystemの判定との一致を検証しています。その他のfilesystemで未作成Unicode別名まで同じ保証はせず、通常prepareと既存path／lock代表はnative lookupを使います。
 Windows はdirectoryのcase設定とnative Unicode比較を使い、未作成の大文字小文字別名も同じ出力lockへ束ねます。各path要素のreparse point、ADS、device名、末尾dot/spaceを拒否します。既存fileはno-follow相当のhandleを開いた後もFile IDを照合し、WindowsのlockはLockFileExで保持します。
 公開は同じ親の排他的stagingとbackupを使い、
@@ -164,7 +202,7 @@ Windows はdirectoryのcase設定とnative Unicode比較を使い、未作成の
 完了後のcleanup失敗は未処理journalとして検出し、検証できない変更を推測で削除しません。
 macOS/Linux/Windowsのlock・rename・通常中断を検証します。Windows はfile.sync_allとjournalによる通常中断の復旧を使い、directoryの永続化保証は主張しません。hostileな同時filesystem書換え、強制kill/停電での完全atomicity、
 filesystemをまたぐtransactionは保証しません。実AI接続と実録画品質の [未実施項目](verification.md) と、
-binary の [配布検証](release.md#配布対象と検証) は区別して記録します。
+binary の [配布検証](verification.md#gui-と配布の検証) は区別して記録します。
 
 ## 検証
 

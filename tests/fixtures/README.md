@@ -50,12 +50,12 @@ semantic の台本は source 別に定義し、各代表時刻を同じ source �
 承認済み candidate の `(id, source, time_seconds, context_seconds)` は次の値へ固定する。
 `fixture_contract.jq` は候補と event の相互整合性に加え、この tuple 集合へ照合する。
 
-| ID | source | 時刻（秒） | 前・中央・後（秒） |
-| --- | --- | --- | --- |
-| A01 | `01-blocks.mkv` | 0.5 | `[0.25, 0.5, 0.75]` |
-| A02 | `01-blocks.mkv` | 2.5 | `[2.25, 2.5, 2.75]` |
-| A03 | `01-blocks.mkv` | 4.5 | `[4.25, 4.5, 4.75]` |
-| B01 | `02-mirrored.mkv` | 1.5 | `[1.25, 1.5, 1.75]` |
+| ID  | source            | 時刻（秒） | 前・中央・後（秒）  |
+| --- | ----------------- | ---------- | ------------------- |
+| A01 | `01-blocks.mkv`   | 0.5        | `[0.25, 0.5, 0.75]` |
+| A02 | `01-blocks.mkv`   | 2.5        | `[2.25, 2.5, 2.75]` |
+| A03 | `01-blocks.mkv`   | 4.5        | `[4.25, 4.5, 4.75]` |
+| B01 | `02-mirrored.mkv` | 1.5        | `[1.25, 1.5, 1.75]` |
 
 Rust の負例は candidate/context と event の同時時刻縮小、event も合わせた source 交換、
 別の有効な前後時刻、候補 ID と context の取り違えを検査する。JSON はメモリ上で改変し、

@@ -6,7 +6,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use image::ImageDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -93,8 +93,21 @@ pub struct Output {
     _lock: Lock,
 }
 
+#[derive(Debug)]
+pub(crate) struct RecoveryPending;
+
+impl std::fmt::Display for RecoveryPending {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(
+            "output publication recovery is pending; run selection to recover or choose a new empty output directory",
+        )
+    }
+}
+
+impl std::error::Error for RecoveryPending {}
+
 impl Output {
-    /// Read-only validation for the CLI diagnostic; recovery requires prepare.
+    /// Read-only output validation; recovery requires prepare.
     pub fn validate(
         path: &Path,
         protected_paths: &[&Path],
@@ -122,9 +135,13 @@ impl Output {
         match fs::symlink_metadata(journal) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
-            Ok(_) => bail!(
-                "output publication recovery is pending; run the normal command to recover or choose a new empty output directory"
-            ),
+            Ok(metadata) => {
+                ensure!(
+                    metadata.is_file() && !storage::is_link(&metadata),
+                    "output recovery record must be an ordinary file"
+                );
+                return Err(RecoveryPending.into());
+            }
         }
         Ok(inspect(&path, false, &Cell::new(0), cancelled)?.1)
     }

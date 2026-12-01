@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Game Screen Pick</title>
+    <link rel="stylesheet" href="/ui/style.css" />
+    <script type="module" src="/ui/app.js"></script>
+  </head>
+  <body>
+    <header class="app-bar">
+      <div class="brand"><span class="frame-mark" aria-hidden="true"></span>Game Screen Pick</div>
+      <nav aria-label="操作">
+        <button type="button" data-mode="selection" aria-pressed="true">
+          スクリーンショット選定
+        </button>
+        <button type="button" data-mode="extraction" aria-pressed="false">時刻指定の抽出</button>
+      </nav>
+    </header>
+
+    <main>
+      <aside class="settings" aria-label="実行の設定">
+        <form id="selection-form">
+          <fieldset class="form-fields" id="selection-fields">
+            <label for="input-directory">入力フォルダ</label>
+            <div class="path-field">
+              <input
+                id="input-directory"
+                type="text"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="録画のあるフォルダ"
+              />
+              <button
+                type="button"
+                class="folder-button"
+                data-pick="folder"
+                data-target="input-directory"
+                aria-label="入力フォルダを選択"
+              >
+                <span class="folder-icon" aria-hidden="true"></span>選択…
+              </button>
+            </div>
+            <label for="output-directory">出力フォルダ</label>
+            <div class="path-field">
+              <input
+                id="output-directory"
+                type="text"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="結果の保存先"
+              />
+              <button
+                type="button"
+                class="folder-button"
+                data-pick="folder"
+                data-target="output-directory"
+                aria-label="出力フォルダを選択"
+              >
+                <span class="folder-icon" aria-hidden="true"></span>選択…
+              </button>
+            </div>
+            <label for="count">選ぶ枚数</label>
+            <div class="unit-field">
+              <input id="count" type="number" min="1" max="999" value="6" required />
+              <span aria-hidden="true">枚</span>
+            </div>
+            <fieldset class="segment-field">
+              <legend>解析方式</legend>
+              <div class="segments">
+                <label
+                  ><input type="radio" name="method" value="sampled_frames" checked /><span
+                    >画像候補評価</span
+                  ></label
+                >
+                <label
+                  ><input type="radio" name="method" value="semantic_video" /><span
+                    >動画理解</span
+                  ></label
+                >
+              </div>
+            </fieldset>
+            <div id="context-field" class="nested-field">
+              <label for="game-context">ゲームの文脈</label>
+              <textarea
+                id="game-context"
+                rows="3"
+                placeholder="探索・戦闘・会話など、選定で重視する場面"
+              ></textarea>
+            </div>
+            <div id="title-field" class="nested-field" hidden>
+              <label for="game-title">検索するゲーム名</label>
+              <input
+                id="game-title"
+                type="text"
+                autocomplete="off"
+                placeholder="ゲームの正式名称"
+              />
+            </div>
+            <div class="side-actions">
+              <button type="button" data-settings>接続設定・詳細設定</button>
+              <button type="button" id="validate">事前確認</button>
+            </div>
+            <button type="submit" class="primary">選定を開始</button>
+          </fieldset>
+        </form>
+
+        <form id="extraction-form" hidden>
+          <fieldset class="form-fields" id="extraction-fields">
+            <label for="input-video">元動画</label>
+            <div class="path-field">
+              <input
+                id="input-video"
+                type="text"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="録画ファイル"
+              />
+              <button
+                type="button"
+                class="folder-button"
+                data-pick="video"
+                data-target="input-video"
+                aria-label="元動画を選択"
+              >
+                <span class="folder-icon" aria-hidden="true"></span>選択…
+              </button>
+            </div>
+            <label for="extraction-output">出力フォルダ</label>
+            <div class="path-field">
+              <input
+                id="extraction-output"
+                type="text"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="新しいフォルダのパス"
+              />
+              <button
+                type="button"
+                data-pick="folder"
+                data-target="extraction-output"
+                data-extraction-parent
+                aria-label="抽出先の親フォルダを選択"
+              >
+                親を選択…
+              </button>
+            </div>
+            <label for="at">抽出する時刻</label>
+            <div class="unit-field">
+              <input id="at" type="number" min="0" step="any" value="0" required />
+              <span aria-hidden="true">秒</span>
+            </div>
+            <label for="context-seconds">前後の間隔</label>
+            <div class="unit-field">
+              <input id="context-seconds" type="number" min="0" step="any" placeholder="任意" />
+              <span aria-hidden="true">秒</span>
+            </div>
+            <p class="help">空欄の場合は、指定時刻のフレームだけを抽出します。</p>
+            <div class="side-actions">
+              <button type="button" data-settings>接続設定・詳細設定</button>
+            </div>
+            <button type="submit" class="primary">フレームを抽出</button>
+          </fieldset>
+        </form>
+      </aside>
+
+      <section class="results" aria-labelledby="results-heading">
+        <div class="result-content">
+          <div class="preview" id="preview" aria-label="プレビュー" aria-busy="false">
+            <div class="preview-empty" id="preview-empty">
+              <span class="frame-mark" aria-hidden="true"></span>
+              <p id="preview-placeholder">選定した画像をここで確認できます</p>
+            </div>
+            <img id="preview-image" alt="" hidden />
+          </div>
+          <dl class="preview-meta" id="preview-meta" hidden>
+            <div>
+              <dt>時刻</dt>
+              <dd id="preview-time"></dd>
+            </div>
+            <div>
+              <dt>元動画</dt>
+              <dd id="preview-source"></dd>
+            </div>
+            <div>
+              <dt id="preview-reason-label">選定理由</dt>
+              <dd id="preview-reason"></dd>
+            </div>
+          </dl>
+          <div class="result-heading">
+            <h1 id="results-heading">選定結果</h1>
+            <span id="result-count" hidden></span>
+          </div>
+          <ul class="thumbnails" id="thumbnails" aria-label="結果のサムネイル" hidden></ul>
+        </div>
+        <footer class="result-footer">
+          <div class="progress-status">
+            <span class="status-icon" id="status-icon" aria-hidden="true"></span>
+            <div class="status-copy">
+              <p id="status" role="status">設定を確認して選定を開始してください</p>
+              <progress id="progress" aria-label="処理の進捗" hidden></progress>
+              <p id="failure" role="alert" hidden></p>
+            </div>
+          </div>
+          <button type="button" id="cancel-job" hidden>中止</button>
+          <button type="button" id="open-output" class="folder-button" disabled>
+            <span class="folder-icon" aria-hidden="true"></span>出力フォルダを開く
+          </button>
+        </footer>
+      </section>
+    </main>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-heading">
+      <form id="settings-form" method="dialog">
+        <header class="dialog-header"><h2 id="settings-heading">接続設定・詳細設定</h2></header>
+        <div class="dialog-body" id="settings-body">
+          <section class="settings-section" aria-labelledby="profile-heading">
+            <h3 id="profile-heading">既存の TOML 設定</h3>
+            <p class="help">以前の接続設定と、登録済みの検索・実行環境の設定を引き継げます。</p>
+            <div class="dialog-actions">
+              <button type="button" id="load-profile">既存設定を読み込む</button>
+              <button type="button" id="clear-profile" hidden>読み込みを解除</button>
+            </div>
+            <p class="profile-info" id="profile-info" hidden></p>
+          </section>
+
+          <section class="settings-section" aria-labelledby="connection-heading">
+            <h3 id="connection-heading">AI 接続</h3>
+            <div class="settings-grid">
+              <label
+                >バックエンド<select id="backend">
+                  <option value="vllm">vLLM</option>
+                  <option value="strata">Strata</option>
+                </select></label
+              >
+              <label
+                >モデル<input id="model" type="text" autocomplete="off" spellcheck="false" required
+              /></label>
+              <label class="wide"
+                >接続先 URL<input
+                  id="base-url"
+                  type="url"
+                  value="http://127.0.0.1:8000/v1"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+              /></label>
+              <label
+                >推論レベル<select id="inference-level" required>
+                  <option value="">選択してください</option>
+                  <option value="none">none</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                </select></label
+              >
+              <label
+                >待ち時間の上限（秒）<input
+                  id="timeout-seconds"
+                  type="number"
+                  min="1"
+                  max="3600"
+                  value="900"
+                  required
+              /></label>
+              <label
+                >キャッシュのリビジョン<input
+                  id="cache-revision"
+                  type="text"
+                  value="1"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+              /></label>
+              <label
+                >API キー<input
+                  id="api-key"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="api-key-help"
+              /></label>
+            </div>
+            <p class="help" id="api-key-help">
+              入力したキーは、接続先を変更するかウィンドウを閉じるまで使用します。
+            </p>
+          </section>
+
+          <details class="settings-section">
+            <summary>モデルの対応仕様</summary>
+            <p class="help">接続先のモデルで確認した形式と上限を入力してください。</p>
+            <label class="check"
+              ><input id="enable-protocol" type="checkbox" />モデルの対応仕様を設定する</label
+            >
+            <fieldset id="protocol-fields" class="protocol-fields" hidden disabled>
+              <div class="settings-grid">
+                <label
+                  >応答のモデル名（任意）<input
+                    id="response-model"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                /></label>
+                <label
+                  >推論レベルの送信形式<select id="reasoning-format">
+                    <option value="reasoning_effort">reasoning_effort</option>
+                    <option value="chat_template">chat_template</option>
+                  </select></label
+                >
+                <fieldset class="wide inference-options">
+                  <legend>対応する推論レベル</legend>
+                  <label class="check"
+                    ><input
+                      name="supported-level"
+                      type="checkbox"
+                      value="none"
+                      checked
+                    />none</label
+                  >
+                  <label class="check"
+                    ><input name="supported-level" type="checkbox" value="low" />low</label
+                  >
+                  <label class="check"
+                    ><input name="supported-level" type="checkbox" value="medium" />medium</label
+                  >
+                  <label class="check"
+                    ><input name="supported-level" type="checkbox" value="high" />high</label
+                  >
+                </fieldset>
+                <label class="wide check"
+                  ><input id="json-schema" type="checkbox" />JSON Schema を送信する</label
+                >
+                <label
+                  >最大出力トークン数<input
+                    id="max-output-tokens"
+                    type="number"
+                    min="1"
+                    max="65536"
+                    value="2048"
+                    required
+                /></label>
+                <label
+                  >最大試行回数<input
+                    id="max-attempts"
+                    type="number"
+                    min="1"
+                    max="3"
+                    value="3"
+                    required
+                /></label>
+                <label
+                  >リクエスト上限（バイト）<input
+                    id="max-request-bytes"
+                    type="number"
+                    min="1024"
+                    max="268435456"
+                    value="16777216"
+                    required
+                /></label>
+                <label
+                  >応答上限（バイト）<input
+                    id="max-response-bytes"
+                    type="number"
+                    min="1024"
+                    max="16777216"
+                    value="1048576"
+                    required
+                /></label>
+              </div>
+              <label class="check"
+                ><input id="enable-media" type="checkbox" />画像・動画の対応仕様を設定する</label
+              >
+              <fieldset id="media-fields" hidden disabled>
+                <div class="settings-grid">
+                  <label
+                    >画像・動画処理のリビジョン<input
+                      id="vision-revision"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                  /></label>
+                  <label
+                    >画像数の上限<input
+                      id="max-images"
+                      type="number"
+                      min="0"
+                      max="64"
+                      value="37"
+                      required
+                  /></label>
+                  <label
+                    >画像の最大画素数<input
+                      id="max-image-pixels"
+                      type="number"
+                      min="1"
+                      max="200000000"
+                      value="32000000"
+                      required
+                  /></label>
+                  <label
+                    >画像の最長辺（ピクセル）<input
+                      id="max-image-edge"
+                      type="number"
+                      min="1"
+                      max="32768"
+                      value="16384"
+                      required
+                  /></label>
+                  <label
+                    >動画の最大サイズ（バイト）<input
+                      id="max-video-bytes"
+                      type="number"
+                      min="0"
+                      max="134217728"
+                      value="0"
+                      required
+                  /></label>
+                  <label
+                    >動画の最大時間（秒）<input
+                      id="max-video-seconds"
+                      type="number"
+                      min="0"
+                      max="3600"
+                      step="any"
+                      value="0"
+                      required
+                  /></label>
+                </div>
+                <p class="help">動画の上限を 0 にすると、動画を送る方式は無効です。</p>
+              </fieldset>
+            </fieldset>
+          </details>
+
+          <section class="settings-section" aria-labelledby="run-settings-heading">
+            <h3 id="run-settings-heading">実行設定</h3>
+            <label for="game-mode">ゲームの文脈の指定方法</label>
+            <select id="game-mode" aria-describedby="game-mode-help">
+              <option value="context">直接入力</option>
+              <option value="title">ゲーム名から検索</option>
+            </select>
+            <p class="help" id="game-mode-help">
+              ゲーム名から検索する場合は、Brave の利用条件と認証を設定してください。
+            </p>
+            <details id="brave-settings">
+              <summary>Brave 検索設定</summary>
+              <label class="check"
+                ><input id="manual-brave" type="checkbox" />画面で Brave 検索を設定する</label
+              >
+              <p class="help">読み込んだ TOML の Brave 設定を使う場合は、チェックを外します。</p>
+              <fieldset id="brave-fields" hidden disabled>
+                <div class="settings-grid">
+                  <label
+                    >国コード<input
+                      id="brave-country"
+                      type="text"
+                      value="US"
+                      pattern="[A-Z]{2}|ALL"
+                      required
+                      autocomplete="off"
+                      spellcheck="false"
+                  /></label>
+                  <label
+                    >検索言語<input
+                      id="brave-language"
+                      type="text"
+                      value="en"
+                      minlength="2"
+                      maxlength="7"
+                      pattern="[a-z]+(?:-[a-z]+)*"
+                      required
+                      autocomplete="off"
+                      spellcheck="false"
+                  /></label>
+                  <label
+                    >検索ごとの結果数<input
+                      id="brave-result-count"
+                      type="number"
+                      min="1"
+                      max="20"
+                      value="5"
+                      required
+                  /></label>
+                  <label
+                    >Brave API キー<input
+                      id="brave-api-key"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="brave-key-help"
+                  /></label>
+                </div>
+                <p class="help" id="brave-key-help">
+                  入力したキーはウィンドウを閉じるまで使用します。空欄の場合は環境変数
+                  GAME_SCREEN_PICK_BRAVE_API_KEY を使います。
+                </p>
+                <fieldset class="brave-contracts">
+                  <legend>適用契約の確認</legend>
+                  <p class="help">
+                    確認した項目にチェックを付け、その確認記録の ID などを入力してください。
+                  </p>
+                  <label class="check"
+                    ><input
+                      id="brave-quota-confirmed"
+                      type="checkbox"
+                      data-contract="brave-quota-reference"
+                    />利用アカウントの無料枠上限で Brave
+                    が停止し、超過課金が発生しないことを確認した</label
+                  >
+                  <label class="brave-reference" hidden
+                    >無料枠の確認記録<input
+                      id="brave-quota-reference"
+                      type="text"
+                      maxlength="2048"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      disabled
+                  /></label>
+                  <label class="check"
+                    ><input
+                      id="brave-context-confirmed"
+                      type="checkbox"
+                      data-contract="brave-context-reference"
+                    />検索結果を接続先の AI に渡し、ゲームの文脈を生成できることを確認した</label
+                  >
+                  <label class="brave-reference" hidden
+                    >生成用途の確認記録<input
+                      id="brave-context-reference"
+                      type="text"
+                      maxlength="2048"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      disabled
+                  /></label>
+                  <label class="check"
+                    ><input
+                      id="brave-storage-confirmed"
+                      type="checkbox"
+                      data-contract="brave-storage-reference"
+                    />生成文と引用 URL の保存が許可されており、キャッシュとレポートに保存する</label
+                  >
+                  <label class="brave-reference" hidden
+                    >保存権の確認記録<input
+                      id="brave-storage-reference"
+                      type="text"
+                      maxlength="2048"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      disabled
+                  /></label>
+                </fieldset>
+              </fieldset>
+            </details>
+            <label for="cache-directory">キャッシュフォルダ</label>
+            <div class="path-field">
+              <input
+                id="cache-directory"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="出力フォルダと同じ階層に作成"
+              />
+              <button
+                type="button"
+                data-pick="folder"
+                data-target="cache-directory"
+                aria-label="キャッシュフォルダを選択"
+              >
+                選択…
+              </button>
+            </div>
+            <label class="check"
+              ><input id="cache-only" type="checkbox" />キャッシュのみで実行する</label
+            >
+            <label for="ffmpeg-directory">FFmpeg／FFprobe のフォルダ</label>
+            <div class="path-field">
+              <input
+                id="ffmpeg-directory"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="未指定の場合は OS の PATH を使う"
+              />
+              <button
+                type="button"
+                data-pick="folder"
+                data-target="ffmpeg-directory"
+                aria-label="FFmpeg と FFprobe のフォルダを選択"
+              >
+                選択…
+              </button>
+            </div>
+            <details>
+              <summary>解析の調整</summary>
+              <div class="settings-grid analysis-settings">
+                <label
+                  >録画あたりの候補数<input
+                    id="samples-per-video"
+                    type="number"
+                    min="1"
+                    max="4096"
+                    placeholder="12"
+                /></label>
+                <label
+                  >評価時の前後間隔（秒）<input
+                    id="context-delta-seconds"
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="0.25"
+                /></label>
+                <label
+                  >動画の区間長（秒）<input
+                    id="semantic-chunk-seconds"
+                    type="number"
+                    min="0.1"
+                    max="3600"
+                    step="any"
+                    placeholder="30"
+                /></label>
+              </div>
+            </details>
+          </section>
+        </div>
+        <p class="dialog-error" id="settings-error" role="alert" hidden></p>
+        <footer class="dialog-footer">
+          <button type="submit" id="close-settings" class="primary" formnovalidate>閉じる</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="confirmation-dialog" aria-labelledby="confirmation-heading">
+      <form method="dialog">
+        <header class="dialog-header"><h2 id="confirmation-heading">選定を始める前に</h2></header>
+        <div class="dialog-body">
+          <dl class="run-summary">
+            <div>
+              <dt>入力動画</dt>
+              <dd id="confirm-input-count"></dd>
+            </div>
+            <div>
+              <dt>出力フォルダ</dt>
+              <dd id="confirm-output"></dd>
+            </div>
+          </dl>
+          <details class="input-files" id="confirm-files" hidden>
+            <summary>対象の録画ファイル</summary>
+            <ul id="input-files"></ul>
+          </details>
+          <p class="notice" id="recovery-pending" hidden>
+            前回の出力が途中で停止しました。開始すると、選定の前に出力の復旧を試みます。
+          </p>
+          <h3>外部への送信</h3>
+          <p class="help" id="no-transfer" hidden>この条件では外部通信を行いません。</p>
+          <p class="help" id="transfer-condition" hidden>
+            以下は、キャッシュにない処理が必要な場合の送信先と内容です。
+          </p>
+          <ul id="transfers" class="transfers" hidden></ul>
+          <p class="help" id="managed-runtime" hidden>
+            キャッシュにない処理が必要な場合、設定された推論サーバーを起動・停止します。
+          </p>
+        </div>
+        <footer class="dialog-footer">
+          <button type="submit" value="cancel" autofocus>戻る</button>
+          <button type="submit" value="run" class="primary">この条件で開始</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>
