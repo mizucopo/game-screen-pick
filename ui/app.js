@@ -1,12 +1,12 @@
-"use strict";
+import { Channel, invoke as invokeTauri, isTauri } from "@tauri-apps/api/core";
+import { formatFrameTime, orderedInferenceLevels, redactCredentials } from "../src/ui-logic";
 
 const element = (id) => document.getElementById(id);
 const value = (id) => element(id).value;
 const number = (id) => element(id).valueAsNumber;
-const optionalNumber = (id) => value(id) === "" ? null : number(id);
+const optionalNumber = (id) => (value(id) === "" ? null : number(id));
 const checked = (id) => element(id).checked;
-const optional = (id) => value(id).trim() ? value(id) : null;
-const core = window.__TAURI__?.core;
+const optional = (id) => (value(id).trim() ? value(id) : null);
 
 const modeButtons = document.querySelectorAll("[data-mode]");
 const selectionForm = element("selection-form");
@@ -46,18 +46,13 @@ const progressLabels = {
 };
 
 function invoke(command, args) {
-  if (!core) throw new Error("Game Screen Pick アプリからこの画面を開いてください。");
-  return core.invoke(command, args);
+  if (!isTauri()) throw new Error("Game Screen Pick アプリからこの画面を開いてください。");
+  return invokeTauri(command, args);
 }
 
 function errorText(error) {
-  let message = typeof error?.message === "string" ? error.message : String(error);
-  const secrets = [value("api-key"), value("brave-api-key")].map((key) => key.trim());
-  secrets.sort((first, second) => second.length - first.length);
-  for (const secret of secrets) {
-    if (secret) message = message.split(secret).join("[非表示]");
-  }
-  return message;
+  const message = typeof error?.message === "string" ? error.message : String(error);
+  return redactCredentials(message, [value("api-key"), value("brave-api-key")]);
 }
 
 function status(message, kind = "idle", error = "") {
@@ -96,7 +91,7 @@ function updateProgress({ stage, current, total }) {
 }
 
 function progressChannel() {
-  const channel = new core.Channel();
+  const channel = new Channel();
   channel.onmessage = (progress) => {
     if (activeProgress === channel) updateProgress(progress);
   };
@@ -106,8 +101,18 @@ function progressChannel() {
 
 function infoFor(mode) {
   return mode === "selection"
-    ? { heading: "選定結果", empty: "選定した画像をここで確認できます", action: "選定", reason: "選定理由" }
-    : { heading: "抽出結果", empty: "抽出したフレームをここで確認できます", action: "抽出", reason: "抽出位置" };
+    ? {
+        heading: "選定結果",
+        empty: "選定した画像をここで確認できます",
+        action: "選定",
+        reason: "選定理由",
+      }
+    : {
+        heading: "抽出結果",
+        empty: "抽出したフレームをここで確認できます",
+        action: "抽出",
+        reason: "抽出位置",
+      };
 }
 
 function selectMode(mode) {
@@ -115,7 +120,8 @@ function selectMode(mode) {
   currentMode = mode;
   selectionForm.hidden = mode !== "selection";
   extractionForm.hidden = mode !== "extraction";
-  for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  for (const button of modeButtons)
+    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   if (!activeResult) {
     const info = infoFor(mode);
     element("results-heading").textContent = info.heading;
@@ -193,12 +199,19 @@ function applyProfile(path, profile) {
   configPath = path;
   profileConnection = profile;
   fillSettings(profile, {
-    backend: "backend", base_url: "base-url", model: "model", inference_level: "inference-level",
-    timeout_seconds: "timeout-seconds", cache_revision: "cache-revision",
-    samples_per_video: "samples-per-video", context_delta_seconds: "context-delta-seconds",
+    backend: "backend",
+    base_url: "base-url",
+    model: "model",
+    inference_level: "inference-level",
+    timeout_seconds: "timeout-seconds",
+    cache_revision: "cache-revision",
+    samples_per_video: "samples-per-video",
+    context_delta_seconds: "context-delta-seconds",
     semantic_chunk_seconds: "semantic-chunk-seconds",
   });
-  const method = [...document.querySelectorAll('[name="method"]')].find((radio) => radio.value === profile.method);
+  const method = [...document.querySelectorAll('[name="method"]')].find(
+    (radio) => radio.value === profile.method,
+  );
   if (method) method.checked = true;
   connectionChanged();
   element("manual-brave").checked = false;
@@ -209,8 +222,12 @@ function applyProfile(path, profile) {
   element("enable-media").checked = Boolean(protocol?.media);
   if (protocol) {
     fillSettings(protocol, {
-      response_model: "response-model", reasoning_format: "reasoning-format", max_output_tokens: "max-output-tokens",
-      max_request_bytes: "max-request-bytes", max_response_bytes: "max-response-bytes", max_attempts: "max-attempts",
+      response_model: "response-model",
+      reasoning_format: "reasoning-format",
+      max_output_tokens: "max-output-tokens",
+      max_request_bytes: "max-request-bytes",
+      max_response_bytes: "max-response-bytes",
+      max_attempts: "max-attempts",
     });
     element("json-schema").checked = protocol.json_schema;
     for (const level of document.querySelectorAll('[name="supported-level"]')) {
@@ -218,8 +235,12 @@ function applyProfile(path, profile) {
     }
     if (protocol.media) {
       fillSettings(protocol.media, {
-        vision_revision: "vision-revision", max_images: "max-images", max_image_pixels: "max-image-pixels",
-        max_image_edge: "max-image-edge", max_video_bytes: "max-video-bytes", max_video_seconds: "max-video-seconds",
+        vision_revision: "vision-revision",
+        max_images: "max-images",
+        max_image_pixels: "max-image-pixels",
+        max_image_edge: "max-image-edge",
+        max_video_bytes: "max-video-bytes",
+        max_video_seconds: "max-video-seconds",
       });
     }
   }
@@ -257,8 +278,12 @@ function connectionChanged() {
   const key = element("api-key");
   key.value = "";
   key.placeholder = "";
-  if (profileConnection?.has_api_key && value("backend") === profileConnection.backend
-      && value("base-url") === profileConnection.base_url) key.placeholder = "読み込んだ設定のキーを使用";
+  if (
+    profileConnection?.has_api_key &&
+    value("backend") === profileConnection.backend &&
+    value("base-url") === profileConnection.base_url
+  )
+    key.placeholder = "読み込んだ設定のキーを使用";
 }
 
 function clearProfile() {
@@ -272,31 +297,31 @@ function clearProfile() {
 
 function protocolSettings() {
   if (!checked("enable-protocol")) return null;
-  const selectedLevels = new Set(
-    [...document.querySelectorAll('[name="supported-level"]:checked')].map((item) => item.value),
+  const checkedLevels = [...document.querySelectorAll('[name="supported-level"]:checked')].map(
+    (item) => item.value,
   );
-  // Keep the order in imported profiles so migration preserves legacy cache keys.
-  const levelOrder = new Set([
-    ...(profileConnection?.protocol?.supported_inference_levels ?? []),
-    ...selectedLevels,
-  ]);
   return {
     response_model: optional("response-model"),
     reasoning_format: value("reasoning-format"),
-    supported_inference_levels: [...levelOrder].filter((level) => selectedLevels.has(level)),
+    supported_inference_levels: orderedInferenceLevels(
+      checkedLevels,
+      profileConnection?.protocol?.supported_inference_levels,
+    ),
     json_schema: checked("json-schema"),
     max_output_tokens: number("max-output-tokens"),
     max_request_bytes: number("max-request-bytes"),
     max_response_bytes: number("max-response-bytes"),
     max_attempts: number("max-attempts"),
-    media: checked("enable-media") ? {
-      vision_revision: value("vision-revision"),
-      max_images: number("max-images"),
-      max_image_pixels: number("max-image-pixels"),
-      max_image_edge: number("max-image-edge"),
-      max_video_bytes: number("max-video-bytes"),
-      max_video_seconds: number("max-video-seconds"),
-    } : null,
+    media: checked("enable-media")
+      ? {
+          vision_revision: value("vision-revision"),
+          max_images: number("max-images"),
+          max_image_pixels: number("max-image-pixels"),
+          max_image_edge: number("max-image-edge"),
+          max_video_bytes: number("max-video-bytes"),
+          max_video_seconds: number("max-video-seconds"),
+        }
+      : null,
   };
 }
 
@@ -363,29 +388,34 @@ function confirmRun(plan) {
   element("input-files").replaceChildren(...files);
   element("recovery-pending").hidden = !plan.recovery_pending;
   const transfers = element("transfers");
-  transfers.replaceChildren(...plan.transfers.map(({ destination, data }) => {
-    const item = document.createElement("li");
-    const target = document.createElement("span");
-    target.className = "transfer-destination";
-    target.textContent = destination;
-    item.append(target, data);
-    return item;
-  }));
+  transfers.replaceChildren(
+    ...plan.transfers.map(({ destination, data }) => {
+      const item = document.createElement("li");
+      const target = document.createElement("span");
+      target.className = "transfer-destination";
+      target.textContent = destination;
+      item.append(target, data);
+      return item;
+    }),
+  );
   transfers.hidden = plan.transfers.length === 0;
   element("no-transfer").hidden = !transfers.hidden;
   element("transfer-condition").hidden = transfers.hidden;
   element("managed-runtime").hidden = !plan.managed_runtime;
   confirmation.returnValue = "";
   return new Promise((resolve) => {
-    confirmation.addEventListener("close", () => resolve(confirmation.returnValue === "run"), { once: true });
+    confirmation.addEventListener("close", () => resolve(confirmation.returnValue === "run"), {
+      once: true,
+    });
     confirmation.showModal();
   });
 }
 
 async function selectScreens(start) {
   if (busy || !selectionForm.reportValidity()) return;
-  const invalidSetting = [...settingsForm.querySelectorAll("input:invalid, select:invalid, textarea:invalid")]
-    .find((field) => value("game-mode") === "title" || !field.closest("#brave-fields"));
+  const invalidSetting = [
+    ...settingsForm.querySelectorAll("input:invalid, select:invalid, textarea:invalid"),
+  ].find((field) => value("game-mode") === "title" || !field.closest("#brave-fields"));
   if (invalidSetting) {
     const section = invalidSetting.closest("details");
     if (section) section.open = true;
@@ -399,16 +429,24 @@ async function selectScreens(start) {
   let started = false;
   try {
     const plan = await invoke("preflight", { request });
-    if (plan.recovery_pending) status("出力の復旧が必要です。選定の開始時に復旧を試みます。", "idle");
+    if (plan.recovery_pending)
+      status("出力の復旧が必要です。選定の開始時に復旧を試みます。", "idle");
     else status(`事前確認完了（入力動画 ${plan.input_count} 本）`, "success");
-    if (!start || !await confirmRun(plan)) return;
+    if (!start || !(await confirmRun(plan))) return;
     started = true;
     setBusy(true, true);
     updateProgress({ stage: "preparing" });
-    showResult(await invoke("run_selection", { id: plan.id, progress: progressChannel() }), "selection");
+    showResult(
+      await invoke("run_selection", { id: plan.id, progress: progressChannel() }),
+      "selection",
+    );
     status("選定完了", "success");
   } catch (error) {
-    status(started ? "選定を完了できませんでした" : "事前確認に失敗しました", "error", errorText(error));
+    status(
+      started ? "選定を完了できませんでした" : "事前確認に失敗しました",
+      "error",
+      errorText(error),
+    );
   } finally {
     setBusy(false);
   }
@@ -433,7 +471,10 @@ async function extractFrames(event) {
   setBusy(true, true);
   updateProgress({ stage: "extracting" });
   try {
-    showResult(await invoke("extract_frames", { request, progress: progressChannel() }), "extraction");
+    showResult(
+      await invoke("extract_frames", { request, progress: progressChannel() }),
+      "extraction",
+    );
     status("抽出完了", "success");
   } catch (error) {
     status("抽出を完了できませんでした", "error", errorText(error));
@@ -457,19 +498,11 @@ async function cancelJob() {
   }
 }
 
-function formatTime(seconds) {
-  const milliseconds = Math.round(seconds * 1000);
-  const units = [Math.floor(milliseconds / 3600000), Math.floor(milliseconds / 60000) % 60, Math.floor(milliseconds / 1000) % 60];
-  const time = units.map((part) => String(part).padStart(2, "0")).join(":");
-  const fraction = milliseconds % 1000;
-  return fraction ? `${time}.${String(fraction).padStart(3, "0")}` : time;
-}
-
 async function displayFrame(frame, button) {
   currentThumbnail?.setAttribute("aria-pressed", "false");
   currentThumbnail = button;
   button.setAttribute("aria-pressed", "true");
-  element("preview-time").textContent = formatTime(frame.seconds);
+  element("preview-time").textContent = formatFrameTime(frame.seconds);
   element("preview-source").textContent = frame.source;
   element("preview-reason").textContent = frame.reason;
   previewImage.hidden = true;
@@ -480,7 +513,7 @@ async function displayFrame(frame, button) {
   try {
     const src = await invoke("load_preview", { file: frame.file, maxEdge: 1400 });
     if (currentThumbnail !== button) return;
-    previewImage.alt = `${frame.source} ${formatTime(frame.seconds)}`;
+    previewImage.alt = `${frame.source} ${formatFrameTime(frame.seconds)}`;
     previewImage.src = src;
     await previewImage.decode();
     if (currentThumbnail !== button) return;
@@ -505,10 +538,15 @@ function buildThumbnail(frame) {
   image.hidden = true;
   const time = document.createElement("span");
   time.className = "thumbnail-time";
-  time.textContent = formatTime(frame.seconds);
-  button.setAttribute("aria-label", [frame.source, time.textContent, frame.reason].filter(Boolean).join("、"));
+  time.textContent = formatFrameTime(frame.seconds);
+  button.setAttribute(
+    "aria-label",
+    [frame.source, time.textContent, frame.reason].filter(Boolean).join("、"),
+  );
   button.append(image, time);
-  button.addEventListener("click", () => { void displayFrame(frame, button); });
+  button.addEventListener("click", () => {
+    void displayFrame(frame, button);
+  });
   item.append(button);
   return { item, button, image, frame };
 }
@@ -530,13 +568,16 @@ function showResult(result, mode) {
   const thumbnails = new Map(frames.map((frame) => [frame.item, frame]));
   const pending = new Set();
   let loading = false;
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) pending.add(entry.target);
-      else pending.delete(entry.target);
-    }
-    void loadVisible();
-  }, { root: thumbnailList });
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) pending.add(entry.target);
+        else pending.delete(entry.target);
+      }
+      void loadVisible();
+    },
+    { root: thumbnailList },
+  );
   async function loadVisible() {
     if (loading) return;
     loading = true;
@@ -564,9 +605,14 @@ function showResult(result, mode) {
   void displayFrame(frames[0].frame, frames[0].button);
 }
 
-for (const button of modeButtons) button.addEventListener("click", () => selectMode(button.dataset.mode));
-for (const button of document.querySelectorAll("[data-pick]")) button.addEventListener("click", () => { void choosePath(button); });
-for (const button of document.querySelectorAll("[data-settings]")) button.addEventListener("click", () => settingsDialog.showModal());
+for (const button of modeButtons)
+  button.addEventListener("click", () => selectMode(button.dataset.mode));
+for (const button of document.querySelectorAll("[data-pick]"))
+  button.addEventListener("click", () => {
+    void choosePath(button);
+  });
+for (const button of document.querySelectorAll("[data-settings]"))
+  button.addEventListener("click", () => settingsDialog.showModal());
 element("load-profile").addEventListener("click", loadProfile);
 element("clear-profile").addEventListener("click", clearProfile);
 settingsDialog.addEventListener("cancel", (event) => {
@@ -578,8 +624,12 @@ element("game-mode").addEventListener("change", updateGameMode);
 element("enable-protocol").addEventListener("change", updateProtocolFields);
 element("enable-media").addEventListener("change", updateProtocolFields);
 element("brave-settings").addEventListener("change", updateBraveFields);
-element("context-seconds").addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
-element("validate").addEventListener("click", () => { void selectScreens(false); });
+element("context-seconds").addEventListener("input", (event) =>
+  event.currentTarget.setCustomValidity(""),
+);
+element("validate").addEventListener("click", () => {
+  void selectScreens(false);
+});
 selectionForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void selectScreens(true);
@@ -594,4 +644,7 @@ openOutputButton.addEventListener("click", async () => {
   }
 });
 updateGameMode();
-if (core) void invoke("desktop_ready").catch((error) => status("アプリの初期化確認に失敗しました", "error", errorText(error)));
+if (isTauri())
+  void invoke("desktop_ready").catch((error) =>
+    status("アプリの初期化確認に失敗しました", "error", errorText(error)),
+  );

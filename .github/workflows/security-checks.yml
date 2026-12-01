@@ -23,7 +23,7 @@ jobs:
       fingerprint: ${{ steps.audit.outputs.fingerprint }}
     defaults:
       run:
-        working-directory: .
+        working-directory: src-tauri
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +39,7 @@ jobs:
           AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: >-
           python3 -I "$GITHUB_WORKSPACE/.github/scripts/run-cargo-audit.py"
-          "$RUNNER_TEMP/security-tools/bin/cargo-audit" Cargo.lock
+          "$RUNNER_TEMP/security-tools/bin/cargo-audit" src-tauri/Cargo.lock
 
   notify-rust-audit:
     name: Notify maintainers of scheduled Rust audit findings

@@ -17,13 +17,21 @@ export FIXTURE_COMMIT
 FIXTURE_COMMIT=$(git rev-parse HEAD)
 printf '{"version": "2.0.4"}\n' > package.json
 "$python" -I - <<'PY'
+import hashlib
 import os
+import stat
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 evidence = Path("target/tauri-evidence")
 for name in ("LICENSE.txt", "THIRD-PARTY-LICENSES.txt"):
     (evidence / name).write_text("license fixture\n", encoding="utf-8")
+locks = []
+for path in map(Path, ["Cargo.lock", "src-tauri/Cargo.lock", "package-lock.json"]):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    contents = f"fixture: {path.as_posix()}\n".encode()
+    path.write_bytes(contents)
+    locks.append(f"SHA-256 {path.as_posix()}: {hashlib.sha256(contents).hexdigest()}\n")
 for target, binary in {
     "x86_64-unknown-linux-gnu": Path("game-screen-pick"),
     "aarch64-pc-windows-msvc": Path("game-screen-pick.exe"),
@@ -32,7 +40,7 @@ for target, binary in {
     binary.parent.mkdir(parents=True, exist_ok=True)
     binary.write_bytes(b"binary fixture")
     # Each archive must match the provenance and licenses from its own build.
-    headers = f"Game Screen Pick 2.0.4\nSource commit: {os.environ['FIXTURE_COMMIT']}\nTarget: {target}\n"
+    headers = f"Game Screen Pick 2.0.4\nSource commit: {os.environ['FIXTURE_COMMIT']}\nTarget: {target}\n" + "".join(locks)
     (evidence / f"{target}.txt").write_text(headers, encoding="utf-8")
     prefix = "Game Screen Pick.app/Contents/Resources/licenses/" if target.endswith("darwin") else ""
     entries = {
@@ -40,7 +48,7 @@ for target, binary in {
         prefix + "BUILD-INFO.txt": headers.encode(),
         **{prefix + path.name: path.read_bytes() for path in evidence.glob("*LICENSE*.txt")},
     }
-    for kind in ("valid", "changed-binary", "changed-license", "missing-info"):
+    for kind in ("valid", "changed-binary", "changed-license", "missing-info", "traversal", "link"):
         packaged = entries.copy()
         if kind == "changed-binary":
             packaged[binary.as_posix()] = b"substituted binary"
@@ -48,8 +56,14 @@ for target, binary in {
             packaged[prefix + "LICENSE.txt"] = b"substituted license"
         if kind == "missing-info":
             del packaged[prefix + "BUILD-INFO.txt"]
+        if kind == "traversal":
+            packaged[prefix + "../escape"] = b"unexpected path"
         with ZipFile(f"{target}-{kind}.zip", "w") as archive:
             for name, contents in packaged.items():
+                if kind == "link" and name == prefix + "LICENSE.txt":
+                    name = ZipInfo(name)
+                    name.create_system = 3
+                    name.external_attr = (stat.S_IFLNK | 0o777) << 16
                 archive.writestr(name, contents)
 PY
 for target in x86_64-unknown-linux-gnu aarch64-pc-windows-msvc aarch64-apple-darwin; do
@@ -60,11 +74,17 @@ for target in x86_64-unknown-linux-gnu aarch64-pc-windows-msvc aarch64-apple-dar
   esac
   cp "target/tauri-evidence/$target.txt" target/tauri-evidence/BUILD-INFO.txt
   "$python" -I scripts/distribution.py "$target" "$executable" "$target-valid.zip"
-  for invalid in changed-binary changed-license missing-info; do
+  for invalid in changed-binary changed-license missing-info traversal link; do
     if "$python" -I scripts/distribution.py "$target" "$executable" "$target-$invalid.zip" > rejected.log 2>&1; then
       printf 'Expected rejection of %s on %s\n' "$invalid" "$target" >&2
       exit 1
     fi
   done
 done
+printf 'changed lockfile\n' >> src-tauri/Cargo.lock
+if "$python" -I scripts/distribution.py "$target" "$executable" "$target-valid.zip" > rejected.log 2>&1; then
+  printf 'Expected rejection after a lockfile changed\n' >&2
+  exit 1
+fi
+grep -F 'Build lockfile changed after staging: src-tauri/Cargo.lock' rejected.log > /dev/null
 printf 'Product distribution evidence contracts passed\n'

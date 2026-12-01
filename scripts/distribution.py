@@ -4,12 +4,14 @@
 import argparse
 import hashlib
 import json
+import stat
 import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = ("LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "BUILD-INFO.txt")
+LOCKFILES = ("Cargo.lock", "src-tauri/Cargo.lock", "package-lock.json")
 TARGETS = {
     "aarch64-apple-darwin",
     "x86_64-unknown-linux-gnu",
@@ -39,14 +41,17 @@ def verify(target, executable, archive):
         f"Game Screen Pick {version}", f"Source commit: {commit}", f"Target: {target}",
     ]:
         raise ValueError("Product build evidence differs from the checked-out version or target")
+    for path in LOCKFILES:
+        if f"SHA-256 {path}: {file_sha256(ROOT / path)}" not in headers:
+            raise ValueError(f"Build lockfile changed after staging: {path}")
 
     executable_name = "game-screen-pick" + (".exe" if target.endswith("windows-msvc") else "")
     if executable.name != executable_name:
         raise ValueError("Unexpected executable name in the distribution")
     if target == "aarch64-apple-darwin":
-        bundle = executable.parents[2].name
-        binary_member = f"{bundle}/Contents/MacOS/{executable_name}"
-        evidence_prefix = f"{bundle}/Contents/Resources/licenses/"
+        app = executable.parents[2].name
+        binary_member = f"{app}/Contents/MacOS/{executable_name}"
+        evidence_prefix = f"{app}/Contents/Resources/licenses/"
     else:
         binary_member = executable_name
         evidence_prefix = ""
@@ -58,6 +63,16 @@ def verify(target, executable, archive):
             raise ValueError("Duplicate ZIP member")
         if not evidence_prefix and set(names) != {binary_member, *EVIDENCE}:
             raise ValueError("Unexpected files in the distribution ZIP")
+        for entry in bundle.infolist():
+            parts = entry.filename.rstrip("/").split("/")
+            kind = stat.S_IFMT(entry.external_attr >> 16)
+            if (
+                (evidence_prefix and parts[0] != app)
+                or any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts)
+                or kind not in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)
+                or entry.flag_bits & 1
+            ):
+                raise ValueError(f"Unexpected ZIP member: {entry.filename}")
         with bundle.open(binary_member) as zipped:
             if sha256(zipped) != binary_hash:
                 raise ValueError("Archived executable differs from the smoke-tested executable")

@@ -19,10 +19,10 @@ JSON と mock の合格は、実モデルの画像・動画理解や生成内容
 本対応では利用者のアカウント契約を取得・検証していない。以下の宣言は利用者が適用契約を確認した記録であり、アプリが契約内容や契約締結を検証した証明ではない。
 契約本文・キー・非公開の個人情報を設定に貼らず、ローカルの確認記録 ID や必要な範囲の参照を使う。
 
-| 設定 | 意味 |
-| --- | --- |
-| `quota_stop_confirmed` + `quota_contract_reference` | 対象アカウントの無料枠上限で provider が停止し、paid overage を発生させないことを確認した宣言と参照 |
-| `context_generation_confirmed` + `context_contract_reference` | 検索根拠を選択 backend に渡して Game Context を生成する用途の権利を確認した宣言と参照 |
+| 設定                                                                   | 意味                                                                                                 |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `quota_stop_confirmed` + `quota_contract_reference`                    | 対象アカウントの無料枠上限で provider が停止し、paid overage を発生させないことを確認した宣言と参照  |
+| `context_generation_confirmed` + `context_contract_reference`          | 検索根拠を選択 backend に渡して Game Context を生成する用途の権利を確認した宣言と参照                |
 | `generated_context_persistence_allowed` + `storage_contract_reference` | 生成文・引用 URL と下流の cache / report に含まれる生成 Context を保存できることを確認した宣言と参照 |
 
 保存は既定で `false`。保存権の確認がない場合、検索・生成を一時的に行うための権利宣言だけでは保存を有効にできない。

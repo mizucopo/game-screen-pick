@@ -3,10 +3,16 @@
   "productName": "Game Screen Pick",
   "identifier": "dev.mizu.game-screen-pick",
   "build": {
-    "frontendDist": "../ui"
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist",
+    "runner": {
+      "cmd": "cargo",
+      "args": ["--locked"]
+    }
   },
   "app": {
-    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Game Screen Pick",
@@ -28,6 +34,15 @@
       "deb": {
         "depends": ["ffmpeg"]
       }
+    },
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "files": {
+        "Resources/licenses/LICENSE.txt": "../target/tauri-evidence/LICENSE.txt",
+        "Resources/licenses/THIRD-PARTY-LICENSES.txt": "../target/tauri-evidence/THIRD-PARTY-LICENSES.txt",
+        "Resources/licenses/BUILD-INFO.txt": "../target/tauri-evidence/BUILD-INFO.txt"
+      }
     }
-  }
+  },
+  "version": "2.0.4"
 }

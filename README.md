@@ -6,12 +6,12 @@
 
 [GitHub Releases](https://github.com/mizucopo/game-screen-pick/releases) から OS と CPU に合う ZIP を選び、空のフォルダに展開します。公開前の確認には PR の GitHub Actions artifact を使います。
 
-| OS / CPU | ZIP の末尾 | 起動するファイル |
-| --- | --- | --- |
-| Windows x64 | `windows-x64.zip` | `game-screen-pick.exe` |
-| Windows ARM64 | `windows-arm64.zip` | `game-screen-pick.exe` |
-| macOS Apple Silicon | `macos-arm64.zip` | `Game Screen Pick.app` |
-| Linux x86_64 | `linux-x86_64.zip` | `game-screen-pick` |
+| OS / CPU            | ZIP の末尾          | 起動するファイル       |
+| ------------------- | ------------------- | ---------------------- |
+| Windows x64         | `windows-x64.zip`   | `game-screen-pick.exe` |
+| Windows ARM64       | `windows-arm64.zip` | `game-screen-pick.exe` |
+| macOS Apple Silicon | `macos-arm64.zip`   | `Game Screen Pick.app` |
+| Linux x86_64        | `linux-x86_64.zip`  | `game-screen-pick`     |
 
 FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は「接続設定・詳細設定」で両方があるフォルダを指定します。Windows は WebView2、Linux は WebKitGTK 4.1 が必要です。対応環境と配布物の検証は [配布と公開](docs/release.md) と [検証状況](docs/verification.md) に記載しています。
 

@@ -81,13 +81,13 @@ API key を serialization に含めず、config の Debug では redact しま�
 既存の media／選定／cache／出力保護試験と共に `sh tests/check.sh` で実行します。
 合成画像・動画の bytes が request に保持されても、mock が画像を読んだ／動画を理解した証明にはなりません。
 
-| 機能 | Strata | vLLM | 実証の条件 |
-| --- | --- | --- | --- |
-| text・推論形式・local JSON/schema | mock 契約 | mock 契約 | 実 server/model ごとに明示レベルと出力を確認 |
-| JSON Schema request | mock 契約、serverは生成後検証方式 | mock 契約 | server versionと機能設定を記録 |
-| 画像・表示 ID・before/center/after | inline wire/mock 契約 | inline wire/mock 契約 | 合成 sheet の ID・候補・順序を実 model で判読 |
-| 動画・順序・PTS・event | 未対応として拒否 | inline wire/mock 契約 | 合成動画の順序・元時刻・eventを実 model で確認 |
-| tools＋JSON | 未使用 | 未使用 | 必要な用途ができた場合だけ追加契約を検証 |
+| 機能                               | Strata                            | vLLM                  | 実証の条件                                     |
+| ---------------------------------- | --------------------------------- | --------------------- | ---------------------------------------------- |
+| text・推論形式・local JSON/schema  | mock 契約                         | mock 契約             | 実 server/model ごとに明示レベルと出力を確認   |
+| JSON Schema request                | mock 契約、serverは生成後検証方式 | mock 契約             | server versionと機能設定を記録                 |
+| 画像・表示 ID・before/center/after | inline wire/mock 契約             | inline wire/mock 契約 | 合成 sheet の ID・候補・順序を実 model で判読  |
+| 動画・順序・PTS・event             | 未対応として拒否                  | inline wire/mock 契約 | 合成動画の順序・元時刻・eventを実 model で確認 |
+| tools＋JSON                        | 未使用                            | 未使用                | 必要な用途ができた場合だけ追加契約を検証       |
 
 実サーバー試験はまだ行っていません。用途接続の mock 試験とは分けて、各backendについて server version/commit、model revision、
 vision encoder/projector、推論形式、解像度・画像／動画frame数・token/context上限、合成素材と応答、
