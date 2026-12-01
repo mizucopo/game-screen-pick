@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,7 @@ use game_screen_pick::config::{AiConfig, Backend, Config};
 use game_screen_pick::runtime::{RuntimeBackend, RuntimeConfig, RuntimeManager};
 use serde_json::json;
 use tempfile::TempDir;
+use tokio::net::TcpSocket;
 
 const SECRET: &str = "RUNTIME_AUTH_NEVER_DISCLOSE";
 
@@ -864,28 +865,61 @@ fn readiness_redirects_stay_authenticated_only_on_same_origin() {
 }
 
 #[test]
-fn refused_connection_can_start_but_readiness_timeout_is_uncertain_and_never_starts() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/v1", listener.local_addr().unwrap());
-    drop(listener);
+fn refused_connection_means_not_ready() {
+    // Keep the source port of an outgoing connection allocated without listening on it.
+    // On macOS, binding without connecting can make the probe time out instead.
+    let peer = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let reactor = tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .build()
+        .unwrap();
+    let connection = reactor
+        .block_on(socket.connect(peer.local_addr().unwrap()))
+        .expect("outgoing fixture connection must be established");
+    let url = format!("http://{}/v1", connection.local_addr().unwrap());
     let client = OpenAiClient::new(&ai_config(&url)).unwrap();
     assert!(
         !client
             .is_ready(Instant::now() + Duration::from_secs(1))
-            .unwrap()
+            .expect("probe of the outgoing socket's source port must report connection refusal")
     );
+}
+
+#[test]
+fn initial_readiness_timeout_is_uncertain_and_never_starts() {
     let scripts = Scripts::normal();
-    let mock = Mock::new(|_| Reply {
-        delay: Duration::from_millis(1200),
-        ..Reply::models("fixture-model")
+    let (release_response, hold_response) = mpsc::channel::<()>();
+    let mut first_request = true;
+    let mock = Mock::new(move |_| {
+        // Answer the warmup immediately, then hold the next response until the probe returns.
+        if !std::mem::take(&mut first_request) {
+            let _ = hold_response.recv_timeout(Duration::from_secs(5));
+        }
+        Reply::models("fixture-model")
     });
     let ai = ai_config(&mock.url);
     let client = OpenAiClient::new(&ai).unwrap();
+    assert!(
+        client
+            .is_ready(Instant::now() + Duration::from_secs(3))
+            .expect("mock must answer before testing the initial probe deadline")
+    );
     let mut runtime = RuntimeManager::new(Some(&scripts.config), &ai).unwrap();
-    let error = runtime
-        .ensure_ready(&client, &AtomicBool::new(false))
-        .unwrap_err();
-    assert!(error.to_string().contains("deadline"));
+    let result = runtime.ensure_ready(&client, &AtomicBool::new(false));
+    let requests = mock.requests();
+    drop(release_response);
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "inference readiness HTTP deadline exceeded"
+    );
+    assert_eq!(requests.len(), 2, "mock must receive both readiness probes");
+    assert!(
+        requests
+            .iter()
+            .all(|request| request.starts_with("GET /custom/models "))
+    );
     assert!(!scripts.marker.exists());
     assert!(!scripts.stopped.exists());
 }
