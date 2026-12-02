@@ -4,16 +4,44 @@
 
 ## インストール
 
+### Homebrew（Apple Silicon Mac）
+
+macOS 14 Sonoma 以降で、Tap に登録された GUI 版をインストールできます。初回は Tap を追加します。
+
+```sh
+brew tap mizucopo/tap
+brew install --cask mizucopo/tap/game-screen-pick
+```
+
+Homebrew に信頼の設定を求められた場合は、配布元を確認し、表示された `brew trust` の案内に従ってください。
+
+アプリケーションフォルダの `Game Screen Pick.app` を開きます。配布版はアドホック署名です。macOS が起動を止めた場合は、配布元を確認してから [Apple の案内](https://support.apple.com/ja-jp/102445)に従ってください。
+
+FFmpeg と FFprobe は Cask の依存でインストールされます。アプリが見つけられない場合は、「接続設定・詳細設定」の「FFmpeg／FFprobe のフォルダ」に `brew --prefix` が返すパスの下の `bin` を指定してください。
+
+更新する場合はアプリを終了してから実行します。
+
+```sh
+brew update
+brew upgrade --cask mizucopo/tap/game-screen-pick
+```
+
+### GitHub Releases の ZIP
+
 [GitHub Releases](https://github.com/mizucopo/game-screen-pick/releases) から OS と CPU に合う ZIP を選び、空のフォルダに展開します。公開前の確認には PR の GitHub Actions artifact を使います。
 
-| OS / CPU            | ZIP の末尾          | 起動するファイル       |
-| ------------------- | ------------------- | ---------------------- |
-| Windows x64         | `windows-x64.zip`   | `game-screen-pick.exe` |
-| Windows ARM64       | `windows-arm64.zip` | `game-screen-pick.exe` |
-| macOS Apple Silicon | `macos-arm64.zip`   | `Game Screen Pick.app` |
-| Linux x86_64        | `linux-x86_64.zip`  | `game-screen-pick`     |
+| OS / CPU                    | ZIP の末尾          | 起動するファイル       |
+| --------------------------- | ------------------- | ---------------------- |
+| Windows x64                 | `windows-x64.zip`   | `game-screen-pick.exe` |
+| Windows ARM64               | `windows-arm64.zip` | `game-screen-pick.exe` |
+| macOS 14 以降 Apple Silicon | `macos-arm64.zip`   | `Game Screen Pick.app` |
+| Linux x86_64                | `linux-x86_64.zip`  | `game-screen-pick`     |
 
 FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は「接続設定・詳細設定」で両方があるフォルダを指定します。Windows は WebView2、Linux は WebKitGTK 4.1 が必要です。FFmpeg の要件は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。対応環境と配布物の検証は [配布と公開](docs/release.md) と [検証状況](docs/verification.md) に記載しています。
+
+### 旧 CLI Formula からの移行
+
+旧 CLI を残したまま GUI 版を導入できます。「接続設定・詳細設定」の「既存設定を読み込む」で従来の TOML を選びます。録画・成果物・キャッシュは既存の場所で引き継げます。[CLI 版からの移行手順](docs/technical-reference.md#cli-版から移行する)
 
 ## 録画から画像を選ぶ
 
@@ -23,8 +51,6 @@ FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は
 4. 「選定を開始」で送信先と対象を確認して実行します。右側の結果から画像、元動画、時刻、選定理由を確認できます。
 
 前後のフレームを含めて特定時刻を抽出するには、「時刻指定の抽出」を開きます。詳しい手順は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。
-
-旧 CLI の設定、成果物、キャッシュを引き継げます。[CLI 版と Homebrew Formula からの移行](docs/technical-reference.md#cli-版から移行する)
 
 ## 開発と検証
 

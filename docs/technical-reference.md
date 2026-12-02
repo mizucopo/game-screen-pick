@@ -28,13 +28,13 @@ FFmpeg と FFprobe は同じビルドから用意してください。Ubuntu 22.
 
 ### CLI 版から移行する
 
-1. GUI 版の配布後は、アーカイブを別の場所に展開します。移行中や自動処理で CLI が必要な間は、利用中の CLI を保持してください。公開済みの CLI 版と利用手順は、対応する [GitHub Release](https://github.com/mizucopo/game-screen-pick/releases) とそのタグの README にあります。
+1. [GUI 版をインストール](../README.md#インストール)します。ZIP を使う場合は別の場所に展開してください。移行中や自動処理で CLI が必要な間は、利用中の CLI を保持してください。公開済みの CLI 版と利用手順は、対応する [GitHub Release](https://github.com/mizucopo/game-screen-pick/releases) とそのタグの README にあります。
 2. 「接続設定・詳細設定」の「既存設定を読み込む」で、従来使っていた TOML を選びます。設定ファイルは読み取り専用で取り込み、必要なら画面上で実行時の項目を調整します。画面で変更した設定はセッション中だけ使用します。次回も使う設定は、ローカルの TOML をテキストエディターで管理してください。[TOML 設定例](../config.example.toml)
 3. 以前と同じ録画フォルダと枚数、解析方式、ゲームの文脈を設定します。出力先を以前と同じ場所にすると、内容と条件を確認して完成結果を再利用できます。最初の動作確認は別の空フォルダでも行えます。
 4. 以前キャッシュの場所を指定していた場合は、詳細設定で同じフォルダを選びます。標準のキャッシュは出力フォルダと同じ親にある `.game-screen-pick-cache` です。その中の `game-screen-pick-rust-v1` と過去の成果物はそのまま使えます。
 5. 以前のターミナルにだけ設定していた認証環境変数は、Finder やファイルマネージャーから起動したアプリに引き継がれない場合があります。AI のキーは接続設定のマスクされた欄に入力するか、本人だけが読み取れる TOML に保持してください。取り込んだキーと AI の環境変数は、読み込んだ設定と同じ接続先・バックエンドにだけ使います。Brave のキーは検索設定のマスクされた欄、既存 TOML、またはアプリが受け取る環境変数で指定できます。
 
-[mizucopo/homebrew-tap の Formula](https://github.com/mizucopo/homebrew-tap/blob/main/Formula/game-screen-pick.rb) を使っている場合も、GUI 版の配布後は、対象の GUI アーカイブを直接 GitHub Releases から取得します。移行確認中は従来の Formula を併用できます。旧 CLI が不要になったら Homebrew で `game-screen-pick` の Formula をアンインストールできます。録画、設定、成果物、キャッシュは利用者のフォルダに保持してください。
+[mizucopo/homebrew-tap の旧 CLI Formula](https://github.com/mizucopo/homebrew-tap/blob/main/Formula/game-screen-pick.rb) は GUI 版と併用できます。CLI が不要になったら `brew uninstall --formula mizucopo/tap/game-screen-pick` で旧 CLI をアンインストールできます。録画、設定、成果物、キャッシュは利用者のフォルダに保持してください。
 
 ## 設定
 
