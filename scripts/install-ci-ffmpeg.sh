@@ -18,10 +18,37 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 version=6.1.6
 sha256=d4fcb164028dd3beee5d92c0ac72e46aac6973c75ea12dc14de07bf8f407370a
-curl --fail --silent --show-error --location --retry 3 \
-  "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" --output "$work/source.tar.xz"
-printf '%s  %s\n' "$sha256" "$work/source.tar.xz" | shasum -a 256 -c -
-tar -xJf "$work/source.tar.xz" -C "$work"
+archive=$work/source.tar.xz
+max_attempts=4
+attempt=1
+# Four 30-second transfers and three 2-second waits leave time to build in CI.
+while :; do
+  printf 'Downloading FFmpeg %s source (attempt %s/%s)\n' "$version" "$attempt" "$max_attempts"
+  rm -f "$archive"
+  if http_status=$(curl --disable --fail --silent --show-error --location \
+    --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 30 \
+    --write-out '%{http_code}' --output "$archive" \
+    "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"); then
+    break
+  else
+    curl_status=$?
+  fi
+  printf 'FFmpeg source download failed on attempt %s/%s (curl %s, HTTP %s)\n' \
+    "$attempt" "$max_attempts" "$curl_status" "$http_status" >&2
+  if [ "$attempt" -eq "$max_attempts" ]; then
+    exit "$curl_status"
+  fi
+  # Keep curl's transient HTTP retries and also handle TLS/receive errors.
+  case "$curl_status:$http_status" in
+    28:*|35:*|56:*|22:408|22:429|22:500|22:502|22:503|22:504|22:522|22:524)
+      sleep 2
+      attempt=$((attempt + 1))
+      ;;
+    *) exit "$curl_status" ;;
+  esac
+done
+printf '%s  %s\n' "$sha256" "$archive" | shasum -a 256 -c -
+tar -xJf "$archive" -C "$work"
 cd "$work/ffmpeg-$version"
 ./configure --prefix="$prefix" --disable-shared --enable-static --disable-autodetect \
   --enable-zlib --disable-x86asm --disable-doc --disable-debug --disable-ffplay --disable-network
