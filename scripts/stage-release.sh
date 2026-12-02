@@ -1,51 +1,80 @@
 #!/bin/sh
-# Product-owned evidence hook. Build/archive/checksum belong to release.py.
+# Generate product evidence for the common Tauri ZIP builder.
 set -eu
-# Native jq.exe otherwise translates LF to CRLF inside shell values/files.
+cd "$(dirname "$0")/.."
+target=$1
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) jq() { command jq --binary "$@"; } ;;
 esac
-cd "$(dirname "$0")/.."
-target=${RUST_RELEASE_TARGET:?}
-stage=${RUST_RELEASE_STAGE_DIR:?}
-if command -v cygpath > /dev/null 2>&1; then stage=$(cygpath -u "$stage"); fi
-case "$target" in
-  aarch64-apple-darwin|x86_64-unknown-linux-gnu) binary=game-screen-pick ;;
-  x86_64-pc-windows-msvc|aarch64-pc-windows-msvc) binary=game-screen-pick.exe ;;
-  *) printf 'Unsupported distribution target: %s\n' "$target" >&2; exit 1 ;;
-esac
-minimum_os=$(jq -er --arg target "$target" '.[$target].minimum_os' scripts/distribution-targets.json)
-test -s "$stage/$binary"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT HUP INT TERM
+if [ -n "$(git status --porcelain)" ]; then
+  printf 'Distribution evidence requires a clean checkout\n' >&2
+  exit 1
+fi
+cargo metadata --locked --manifest-path src-tauri/Cargo.toml --format-version 1 \
+  --filter-platform "$target" > "$scratch/metadata.json"
+sh scripts/collect-licenses.sh "$scratch/metadata.json" "$scratch/licenses"
+version=$(jq -er '. as $metadata | .packages[] | select(.id == $metadata.resolve.root) | .version' "$scratch/metadata.json")
+test "$version" = "$(node -p "require('./package.json').version")"
 commit=$(git rev-parse HEAD)
-dirty=false
-if [ -n "$(git status --porcelain)" ]; then dirty=true; fi
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
-cargo metadata --locked --offline --format-version 1 --filter-platform "$target" > "$work/metadata.json"
-version=$(jq -er '. as $metadata | .packages[] | select(.id == $metadata.resolve.root) | .version' "$work/metadata.json")
-test "$RUST_RELEASE_TAG" = "$version"
-test "$("$stage/$binary" --version)" = "game-screen-pick $version"
-sh scripts/inspect-binary.sh "$stage/$binary" "$target" "$stage/DEPENDENCIES.txt"
+metadata="$scratch/licenses"
+
+cp LICENSE "$scratch/LICENSE.txt"
 {
-  printf '\nExternal runtime commands (not bundled): ffmpeg, ffprobe\n'
-  printf '\nBuild platform: '; uname -s -m
+  cat "$metadata/THIRD-PARTY-LICENSES.txt"
+  printf '\n===== Redistributed font =====\n'
+  cat "$metadata/NotoSansJP-OFL.txt"
+  printf '\n===== Locked Rust dependency inventory (JSON) =====\n'
+  cat "$metadata/dependencies.json"
+  printf '\n===== Rust toolchain notices =====\n'
+  find "$metadata/rust" -type f | LC_ALL=C sort | while IFS= read -r file; do
+    printf '\n--- %s ---\n' "${file#"$metadata/"}"
+    cat "$file"
+    printf '\n'
+  done
+  node - <<'NODE'
+const fs = require("node:fs");
+const { packages } = require("./package-lock.json");
+
+for (const [path, pkg] of Object.entries(packages)) {
+  if (!path || pkg.dev) continue;
+  const manifest = JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8"));
+  const notices = fs
+    .readdirSync(path)
+    .filter((name) => /^(licen[cs]e|notice|copying)([._-]|$)/i.test(name))
+    .sort();
+  if (pkg.version !== manifest.version || !manifest.license || notices.length === 0) {
+    throw new Error(`Missing locked frontend license for ${path}`);
+  }
+  console.log(`\n===== ${manifest.name} ${manifest.version} (npm) =====`);
+  console.log(`Declared license: ${manifest.license}`);
+  console.log(`Source: ${pkg.resolved}`);
+  for (const name of notices) {
+    console.log(`\n--- ${name} ---`);
+    console.log(fs.readFileSync(`${path}/${name}`, "utf8"));
+  }
+}
+NODE
+} > "$scratch/THIRD-PARTY-LICENSES.txt"
+{
+  printf 'Game Screen Pick %s\nSource commit: %s\nTarget: %s\n' "$version" "$commit" "$target"
+  printf 'External media commands (not bundled): ffmpeg, ffprobe\n'
+  printf 'Rust compiler: '; rustc --version
+  printf 'Cargo: '; cargo --version
+  printf 'Node.js: '; node --version
+  printf 'Build host: '; uname -s -m
+  node - <<'NODE'
+const { createHash } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+for (const path of ["Cargo.lock", "src-tauri/Cargo.lock", "package-lock.json"]) {
+  console.log(`SHA-256 ${path}: ${createHash("sha256").update(readFileSync(path)).digest("hex")}`);
+}
+NODE
   printf '\nBuild host FFmpeg:\n'; ffmpeg -version
   printf '\nBuild host FFprobe:\n'; ffprobe -version
-} >> "$stage/DEPENDENCIES.txt"
-cp README.md CONTRIBUTING.md LICENSE config.example.toml "$stage/"
-mkdir -p "$stage/docs" "$stage/assets"
-for document in release technical-reference ai-client brave-search acceptance verification; do
-  cp "docs/$document.md" "$stage/docs/"
-done
-cp assets/OFL.txt "$stage/assets/OFL.txt"
-sh scripts/collect-licenses.sh "$work/metadata.json" "$stage/licenses"
+} > "$scratch/BUILD-INFO.txt"
 test "$(git rev-parse HEAD)" = "$commit"
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then dirty=true; fi
-binary_sha256=$("${PYTHON:-python3}" -c 'import hashlib,sys; sys.stdout.write(hashlib.file_digest(open(sys.argv[1],"rb"),"sha256").hexdigest())' "$stage/$binary")
-jq -n --arg version "$version" --arg target "$target" --arg commit "$commit" \
-  --argjson dirty "$dirty" --arg minimum_os "$minimum_os" \
-  --arg rustc "$(rustc --version)" --arg cargo "$(cargo --version)" \
-  --arg binary_sha256 "$binary_sha256" \
-  '{schema:1, version:$version, target:$target, commit:$commit, dirty:$dirty,
-    minimum_os:$minimum_os, rustc:$rustc, cargo:$cargo,
-    binary_sha256:$binary_sha256, external_commands:["ffmpeg","ffprobe"]}' > "$stage/BUILD-INFO.json"
+test -z "$(git status --porcelain)"
+mkdir -p target/tauri-evidence
+cp "$scratch/LICENSE.txt" "$scratch/THIRD-PARTY-LICENSES.txt" "$scratch/BUILD-INFO.txt" target/tauri-evidence/

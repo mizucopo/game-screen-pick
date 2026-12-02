@@ -20,6 +20,7 @@ use crate::selection::{
     Assessment, MAX_CANDIDATES, SemanticEvent, event_positions, validate_assessments,
 };
 use crate::storage;
+use crate::workflow::{Progress, Stage};
 
 const ALGORITHM: &str = "rust-selection-v1";
 const PROBE: &str = "ffprobe-pts-v1";
@@ -301,6 +302,14 @@ impl Session {
     }
     /// No external command, search, inference or runtime operation occurs here.
     pub fn prepare(paths: &RunPaths, cancelled: &AtomicBool) -> Result<Self> {
+        Self::prepare_with_expected_inputs(paths, None, cancelled)
+    }
+
+    pub(crate) fn prepare_with_expected_inputs(
+        paths: &RunPaths,
+        expected_inputs: Option<&[PathBuf]>,
+        cancelled: &AtomicBool,
+    ) -> Result<Self> {
         let prepared_at = Instant::now();
         check_cancelled(cancelled)?;
         let input = storage::checked_path(&paths.input_directory)?;
@@ -328,9 +337,16 @@ impl Session {
                 !config.starts_with(&cache_path),
                 "cache must not contain configuration"
             );
-            crate::config::Config::load(config)?;
+            // Desktop runs use the configuration snapshot prepared before confirmation.
+            if expected_inputs.is_none() {
+                crate::config::Config::load(config)?;
+            }
         }
         let inputs = discover_inputs(&input)?;
+        ensure!(
+            expected_inputs.is_none_or(|expected| expected == inputs),
+            "録画の一覧が変更されました。もう一度事前確認してください。"
+        );
         validate_inputs(&inputs)?;
         let output = Output::prepare(
             &output,
@@ -369,6 +385,18 @@ impl Session {
         options: &PipelineOptions,
         conditions: &CacheConditions,
         cancelled: &AtomicBool,
+        assessor: impl FnMut(&AssessmentBatch<'_>) -> Result<Vec<Assessment>>,
+    ) -> Result<RunOutcome> {
+        self.run_with_progress(tools, options, conditions, cancelled, &|_| {}, assessor)
+    }
+
+    pub(crate) fn run_with_progress(
+        &mut self,
+        tools: &MediaTools,
+        options: &PipelineOptions,
+        conditions: &CacheConditions,
+        cancelled: &AtomicBool,
+        progress: &dyn Fn(Progress),
         mut assessor: impl FnMut(&AssessmentBatch<'_>) -> Result<Vec<Assessment>>,
     ) -> Result<RunOutcome> {
         check_cancelled(cancelled)?;
@@ -429,6 +457,7 @@ impl Session {
                 metrics: self.metrics(),
             });
         }
+        progress(Stage::Probing.into());
         let mut videos = Vec::with_capacity(self.inputs.len());
         for (path, identity) in self.inputs.iter().zip(&identities) {
             self.verify_inputs()?;
@@ -454,6 +483,7 @@ impl Session {
                 ))
             })
             .collect::<Result<BTreeMap<_, _>>>()?;
+        progress(Stage::CandidateFrames.into());
         let mut pipeline_seconds = StageSeconds::default();
         let artifacts = pipeline::run_measured(
             tools,
@@ -462,6 +492,14 @@ impl Session {
             cancelled,
             &mut pipeline_seconds,
             |batch| {
+                progress(Progress {
+                    stage: match batch.phase {
+                        AssessmentPhase::Primary => Stage::PrimaryAssessment,
+                        AssessmentPhase::Secondary => Stage::SecondaryAssessment,
+                    },
+                    current: None,
+                    total: Some(batch.candidates.len()),
+                });
                 check_cancelled(cancelled)?;
                 self.verify_inputs()?;
                 let candidates = batch.candidates.iter().map(|candidate| Ok(json!({
@@ -521,6 +559,7 @@ impl Session {
             report["cache"]["workflow"] = workflow.clone();
         }
         storage::atomic_write(&report_path, &serde_json::to_vec_pretty(&report)?)?;
+        progress(Stage::Publishing.into());
         let owned = self.output.publish_checked(&artifacts, cancelled, || {
             timed_cell(&self.input_verification_seconds, || {
                 verify_workflow(&self.input_directory, &self.inputs, Some(&identities))

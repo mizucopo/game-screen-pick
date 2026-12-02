@@ -26,7 +26,206 @@
       "0.59.0": "d59ab79cb6eab73bb2d3caa6d1b4e538ca81567f",
       "0.60.1": "4eb7a64d9cf45bcbf38c7a69e544477294460751",
       "0.60.2": "0b657fa991c9333908e8c51e8a582d602aac5391",
-      "0.61.2": "0e82636fde8b2afb5e712ede6c261166ea10fc17"
+      "0.61.2": "0e82636fde8b2afb5e712ede6c261166ea10fc17",
+      "0.63.2": "4e9ce220e6f0213bd05489663bbdc355037be6e6"
+    }
+  },
+  {
+    "file": "alloc-stdlib-BSD-3-Clause.txt",
+    "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae",
+    "license": "BSD-3-Clause",
+    "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+    "packages": {
+      "alloc-stdlib": "alloc-stdlib"
+    },
+    "versions": {
+      "0.3.0": "0a81fd6928ea3b33c8cd484aa4575d50ffb98012"
+    }
+  },
+  {
+    "file": "dlopen2-MIT.txt",
+    "sha256": "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2",
+    "license": "MIT",
+    "repository": "https://github.com/OpenByteDev/dlopen2",
+    "packages": {
+      "dlopen2": "dlopen2"
+    },
+    "versions": {
+      "0.8.2": "cc80e4a0a90d499b677fdf7743699b4b3a43a989"
+    }
+  },
+  {
+    "file": "dlopen2-MIT.txt",
+    "sha256": "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2",
+    "license": "MIT",
+    "repository": "https://github.com/OpenByteDev/dlopen2",
+    "packages": {
+      "dlopen2_derive": "dlopen2-derive"
+    },
+    "versions": {
+      "0.4.3": "cc80e4a0a90d499b677fdf7743699b4b3a43a989"
+    }
+  },
+  {
+    "file": "libappindicator-MIT.txt",
+    "sha256": "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "",
+    "packages": {
+      "libappindicator-sys": "sys"
+    },
+    "versions": {
+      "0.10.0": "d9cfa26a20f9f1f91869d0253acd7d5adeda9999"
+    },
+    "upstream": "https://github.com/tauri-apps/libappindicator-rs",
+    "document": "LICENSE-MIT"
+  },
+  {
+    "file": "selectors-MPL-2.0.txt",
+    "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+    "license": "MPL-2.0",
+    "repository": "https://github.com/servo/stylo",
+    "packages": {
+      "selectors": "selectors"
+    },
+    "versions": {
+      "0.41.0": "34d25f741765a0bdb894f8271852e633299352d8"
+    },
+    "document": "selectors/lib.rs"
+  },
+  {
+    "file": "tauri-MIT.txt",
+    "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/tauri-apps/tauri",
+    "packages": {
+      "tauri-plugin": "crates/tauri-plugin"
+    },
+    "versions": {
+      "2.8.0": "9379ff12ec0d87b969bb3e845acc5e34f19f5b31"
+    },
+    "document": "LICENSE-MIT"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "block2": "crates/block2"
+    },
+    "versions": {
+      "0.6.2": "b4167b582b2f75f9a1be75495c41b765344fd03c"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "dispatch2": "crates/dispatch2"
+    },
+    "versions": {
+      "0.3.1": "8852b424193ca41602281b3d7540d7c8ed51e49a"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "objc2": "crates/objc2"
+    },
+    "versions": {
+      "0.6.5": "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "objc2-encode": "crates/objc2-encode"
+    },
+    "versions": {
+      "4.1.0": "8d214f5477365ffcbcbb7de058c86ed9a518efb7"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "objc2-exception-helper": "crates/objc2-exception-helper"
+    },
+    "versions": {
+      "0.1.1": "8d214f5477365ffcbcbb7de058c86ed9a518efb7"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "objc2-foundation": "framework-crates/objc2-foundation"
+    },
+    "versions": {
+      "0.3.2": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "objc2-upstream.txt",
+    "sha256": "fc432e28c8528a7f87ad65f34b50bbac9aacdd8c083a8311031902636ef7fc97",
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "repository": "https://github.com/madsmtm/objc2",
+    "packages": {
+      "objc2-app-kit": "framework-crates/objc2-app-kit",
+      "objc2-core-foundation": "framework-crates/objc2-core-foundation",
+      "objc2-core-graphics": "framework-crates/objc2-core-graphics",
+      "objc2-io-surface": "framework-crates/objc2-io-surface",
+      "objc2-quartz-core": "framework-crates/objc2-quartz-core",
+      "objc2-uniform-type-identifiers": "framework-crates/objc2-uniform-type-identifiers",
+      "objc2-web-kit": "framework-crates/objc2-web-kit"
+    },
+    "versions": {
+      "0.3.2": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+    },
+    "document": "LICENSE.md"
+  },
+  {
+    "file": "webview2-MIT.txt",
+    "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+    "license": "MIT",
+    "repository": "https://github.com/wravery/webview2-rs",
+    "packages": {
+      "webview2-com": "crates/webview2-com",
+      "webview2-com-sys": "crates/bindings"
+    },
+    "versions": {
+      "0.39.1": "edc2caf886175ccaebe86078c9cfe1ae2a187328"
+    }
+  },
+  {
+    "file": "webview2-MIT.txt",
+    "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+    "license": "MIT",
+    "repository": "https://github.com/wravery/webview2-rs",
+    "packages": {
+      "webview2-com-macros": "crates/callback-macros"
+    },
+    "versions": {
+      "0.8.1": "dffa41a8a46d3f5565eefbff2de57d38d399f158"
     }
   }
 ]

@@ -1,10 +1,11 @@
 pub mod ai;
 pub mod brave;
 pub mod cache;
-pub mod cli;
 pub mod config;
 pub mod contact_sheet;
+pub mod desktop;
 pub mod domain;
+pub mod extraction;
 pub(crate) mod http;
 pub mod inference;
 pub mod media;

@@ -37,8 +37,8 @@ max_attempts = 3 # JSON/schema/用途契約の修正試行。通信失敗は再�
 # max_video_bytes = 0 # Strata は必ず0。vLLMも実動画検証までは0
 # max_video_seconds = 0.0
 
-# --game-context では以下の検索設定・契約・認証は不要です。
-# --game-title は docs/brave-search.md を読み、適用アカウントの契約確認後だけ有効化します。
+# ゲームの文脈を直接入力するときは、以下の検索設定・契約・認証は不要です。
+# ゲーム名から生成する場合は docs/brave-search.md を読み、適用契約を確認してから以下を設定します。
 # [brave]
 # api_key = "YOUR_BRAVE_API_KEY" # なければ GAME_SCREEN_PICK_BRAVE_API_KEY
 # timeout_seconds = 30

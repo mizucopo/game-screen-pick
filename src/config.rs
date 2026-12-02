@@ -68,6 +68,7 @@ pub struct AiConfig {
     pub cache_revision: String,
     pub protocol: Option<ProtocolConfig>,
     api_key: Option<String>,
+    use_env_key: bool,
 }
 
 /// Operator-declared server/model contract, not proof of live model capability.
@@ -173,8 +174,15 @@ impl fmt::Debug for AiConfig {
 }
 
 impl AiConfig {
+    pub(crate) fn has_configured_key(&self) -> bool {
+        self.api_key.is_some()
+    }
+
     pub fn resolved_api_key(&self) -> Option<String> {
-        let fallback = std::env::var("GAME_SCREEN_PICK_API_KEY").ok();
+        let fallback = self
+            .use_env_key
+            .then(|| std::env::var("GAME_SCREEN_PICK_API_KEY").ok())
+            .flatten();
         self.effective_api_key(fallback.as_deref())
             .map(str::to_owned)
     }
@@ -192,7 +200,7 @@ impl AiConfig {
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     selection: RawSelectionConfig,
-    ai: RawAiConfig,
+    ai: ConnectionSettings,
     brave: Option<crate::brave::BraveConfig>,
     runtime: Option<crate::runtime::RuntimeConfig>,
 }
@@ -221,7 +229,7 @@ fn default_chunk_seconds() -> f64 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawAiConfig {
+pub(crate) struct ConnectionSettings {
     backend: String,
     base_url: String,
     model: String,
@@ -270,67 +278,98 @@ impl Config {
             "semantic_video" => SelectionMethod::SemanticVideo,
             _ => bail!("selection.method must be sampled_frames or semantic_video"),
         };
-        let backend = match raw.ai.backend.as_str() {
-            "strata" => Backend::Strata,
-            "vllm" => Backend::Vllm,
-            _ => bail!("ai.backend must be strata or vllm"),
-        };
-        if !(1..=crate::selection::MAX_CANDIDATES).contains(&raw.selection.samples_per_video)
-            || !raw.selection.context_delta_seconds.is_finite()
-            || raw.selection.context_delta_seconds <= 0.0
-            || !raw.selection.semantic_chunk_seconds.is_finite()
-            || !(0.1..=3600.0).contains(&raw.selection.semantic_chunk_seconds)
-        {
-            bail!("invalid selection sample/context/chunk limits");
-        }
+        let mut ai = raw.ai.validate(None)?;
+        ai.use_env_key = true;
         if let Some(brave) = &raw.brave {
             brave.validate()?;
         }
         if let Some(runtime) = &raw.runtime {
-            runtime.validate(backend)?;
+            runtime.validate(ai.backend)?;
         }
-        let inference_level = match raw.ai.inference_level.as_str() {
+        let selection = SelectionConfig {
+            method,
+            samples_per_video: raw.selection.samples_per_video,
+            context_delta_seconds: raw.selection.context_delta_seconds,
+            semantic_chunk_seconds: raw.selection.semantic_chunk_seconds,
+        };
+        selection.validate()?;
+        Ok(Self {
+            selection,
+            ai,
+            brave: raw.brave,
+            runtime: raw.runtime,
+        })
+    }
+}
+
+impl Default for SelectionConfig {
+    fn default() -> Self {
+        Self {
+            method: SelectionMethod::SampledFrames,
+            samples_per_video: default_samples(),
+            context_delta_seconds: default_context_delta(),
+            semantic_chunk_seconds: default_chunk_seconds(),
+        }
+    }
+}
+
+impl SelectionConfig {
+    pub fn validate(&self) -> Result<()> {
+        if !(1..=crate::selection::MAX_CANDIDATES).contains(&self.samples_per_video)
+            || !self.context_delta_seconds.is_finite()
+            || self.context_delta_seconds <= 0.0
+            || !self.semantic_chunk_seconds.is_finite()
+            || !(0.1..=3600.0).contains(&self.semantic_chunk_seconds)
+        {
+            bail!("invalid selection sample/context/chunk limits");
+        }
+        Ok(())
+    }
+}
+
+impl ConnectionSettings {
+    pub(crate) fn validate(self, previous: Option<&AiConfig>) -> Result<AiConfig> {
+        let backend = match self.backend.as_str() {
+            "strata" => Backend::Strata,
+            "vllm" => Backend::Vllm,
+            _ => bail!("ai.backend must be strata or vllm"),
+        };
+        let inference_level = match self.inference_level.as_str() {
             "none" => InferenceLevel::None,
             "low" => InferenceLevel::Low,
             "medium" => InferenceLevel::Medium,
             "high" => InferenceLevel::High,
             _ => bail!("ai.inference_level must be none, low, medium, or high"),
         };
-        if !(1..=3600).contains(&raw.ai.timeout_seconds) {
+        if !(1..=3600).contains(&self.timeout_seconds) {
             bail!("ai.timeout_seconds must be an integer from 1 to 3600");
         }
-        let model = nonblank(raw.ai.model, "ai.model must not be blank")?;
-        let cache_revision =
-            nonblank(raw.ai.cache_revision, "ai.cache_revision must not be blank")?;
-        let base_url = parse_base_url(raw.ai.base_url.trim())?;
-        if let Some(protocol) = &raw.ai.protocol {
-            protocol.validate(backend, inference_level)?;
-        }
-        let api_key = raw
-            .ai
+        let model = nonblank(self.model, "ai.model must not be blank")?;
+        let cache_revision = nonblank(self.cache_revision, "ai.cache_revision must not be blank")?;
+        let base_url = parse_base_url(self.base_url.trim())?;
+        let api_key = self
             .api_key
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
 
-        Ok(Self {
-            selection: SelectionConfig {
-                method,
-                samples_per_video: raw.selection.samples_per_video,
-                context_delta_seconds: raw.selection.context_delta_seconds,
-                semantic_chunk_seconds: raw.selection.semantic_chunk_seconds,
-            },
-            ai: AiConfig {
-                backend,
-                base_url,
-                model,
-                inference_level,
-                timeout_seconds: raw.ai.timeout_seconds,
-                cache_revision,
-                protocol: raw.ai.protocol,
-                api_key,
-            },
-            brave: raw.brave,
-            runtime: raw.runtime,
+        let previous =
+            previous.filter(|config| config.base_url == base_url && config.backend == backend);
+        let protocol = self
+            .protocol
+            .or_else(|| previous.and_then(|config| config.protocol.clone()));
+        if let Some(protocol) = &protocol {
+            protocol.validate(backend, inference_level)?;
+        }
+        Ok(AiConfig {
+            backend,
+            base_url,
+            model,
+            inference_level,
+            timeout_seconds: self.timeout_seconds,
+            cache_revision,
+            protocol,
+            api_key: api_key.or_else(|| previous.and_then(|config| config.api_key.clone())),
+            use_env_key: previous.is_some(),
         })
     }
 }

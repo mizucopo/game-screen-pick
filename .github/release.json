@@ -1,31 +1,51 @@
 {
   "version": {
     "scheme": "semver",
+    "use_recorded_version_sources": true,
+
     "sources": [
       {
-        "path": "Cargo.toml",
+        "path": "package.json",
+        "format": "json",
+        "key": ["version"]
+      },
+      {
+        "path": "src-tauri/tauri.conf.json",
+        "format": "json",
+        "key": ["version"]
+      },
+      {
+        "path": "src-tauri/Cargo.toml",
         "format": "toml",
         "key": ["package", "version"]
       }
     ],
     "locks": [
-      { "path": "Cargo.lock", "format": "toml-lock", "package": "game-screen-pick", "optional": true }
+      {
+        "path": "package-lock.json",
+        "format": "json",
+        "key": ["version"],
+        "optional": true
+      },
+      {
+        "path": "package-lock.json",
+        "format": "json",
+        "key": ["packages", "", "version"],
+        "optional": true
+      },
+      {
+        "path": "src-tauri/Cargo.lock",
+        "format": "toml-lock",
+        "package": "game-screen-pick-desktop",
+
+        "optional": true
+      }
     ]
   },
   "publication": {
     "release_tag": "{version}",
     "github_release": true,
-    "release_paths": ["Cargo.toml", "Cargo.lock", ".copier-answers.yml"],
-    "rust": {
-      "targets": [
-        "x86_64-unknown-linux-gnu",
-        "x86_64-pc-windows-msvc",
-        "aarch64-pc-windows-msvc",
-        "aarch64-apple-darwin"
-      ],
-      "smoke_args": ["--help"],
-      "stage_command": ["sh", "scripts/stage-release.sh"]
-    },
+    "release_paths": ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml"],
     "latest_image": null,
     "images": []
   }

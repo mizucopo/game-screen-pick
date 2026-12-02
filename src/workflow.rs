@@ -2,6 +2,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, ensure};
+use serde::Serialize;
 use serde_json::json;
 
 use crate::ai::OpenAiClient;
@@ -17,6 +18,38 @@ pub struct Request<'a> {
     pub game: &'a GameInput,
     pub count: usize,
     pub cache_only: bool,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Preparing,
+    Probing,
+    GameContext,
+    VideoAnalysis,
+    CandidateFrames,
+    PrimaryAssessment,
+    SecondaryAssessment,
+    Publishing,
+    Extracting,
+    Complete,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Progress {
+    pub stage: Stage,
+    pub current: Option<usize>,
+    pub total: Option<usize>,
+}
+
+impl From<Stage> for Progress {
+    fn from(stage: Stage) -> Self {
+        Self {
+            stage,
+            current: None,
+            total: None,
+        }
+    }
 }
 
 struct InferenceSession<'a> {
@@ -48,6 +81,37 @@ impl InferenceSession<'_> {
     }
 }
 
+pub(crate) fn validate_selection_contract(
+    config: &Config,
+    count: usize,
+) -> Result<(&crate::config::ProtocolConfig, &crate::config::MediaConfig)> {
+    let protocol = config
+        .ai
+        .protocol
+        .as_ref()
+        .context("ai.protocol is required for selection")?;
+    protocol.validate(config.ai.backend, config.ai.inference_level)?;
+    ensure!(
+        (1..=999).contains(&count),
+        "selected count must be within 1..=999"
+    );
+    let media = protocol
+        .media
+        .as_ref()
+        .context("image selection requires ai.protocol.media vision settings")?;
+    ensure!(
+        media.max_images as usize > 3 * (count * 3).min(crate::pipeline::ASSESSMENT_BATCH),
+        "configured image capacity cannot cover the largest secondary assessment batch for this count"
+    );
+    if config.selection.method == SelectionMethod::SemanticVideo {
+        ensure!(
+            media.max_video_bytes > 0 && media.max_video_seconds > 0.0,
+            "semantic_video is not supported by the configured backend/model contract"
+        );
+    }
+    Ok((protocol, media))
+}
+
 /// Call only after Session::prepare has established input/output/cache safety.
 /// Stop failures are returned separately so they never replace the main error.
 pub fn run(
@@ -56,6 +120,17 @@ pub fn run(
     request: &Request<'_>,
     tools: &MediaTools,
     cancelled: &AtomicBool,
+) -> Result<RuntimeCompletion<RunOutcome>> {
+    run_with_progress(session, config, request, tools, cancelled, &|_| {})
+}
+
+pub fn run_with_progress(
+    session: &mut Session,
+    config: &Config,
+    request: &Request<'_>,
+    tools: &MediaTools,
+    cancelled: &AtomicBool,
+    progress: &dyn Fn(Progress),
 ) -> Result<RuntimeCompletion<RunOutcome>> {
     let Request {
         game,
@@ -90,34 +165,11 @@ pub fn run(
     };
     let result = (|| {
         check_cancelled(cancelled)?;
-        let protocol = config
-            .ai
-            .protocol
-            .as_ref()
-            .context("ai.protocol is required for selection")?;
-        protocol.validate(config.ai.backend, config.ai.inference_level)?;
-        ensure!(
-            (1..=999).contains(&count),
-            "selected count must be within 1..=999"
-        );
-        let media = protocol
-            .media
-            .as_ref()
-            .context("image selection requires ai.protocol.media vision settings")?;
+        let (protocol, media) = validate_selection_contract(config, count)?;
         let chunk_seconds = config
             .selection
             .semantic_chunk_seconds
             .min(media.max_video_seconds);
-        ensure!(
-            media.max_images as usize > 3 * (count * 3).min(crate::pipeline::ASSESSMENT_BATCH),
-            "configured image capacity cannot cover the largest secondary assessment batch for this count"
-        );
-        if config.selection.method == SelectionMethod::SemanticVideo {
-            ensure!(
-                media.max_video_bytes > 0 && media.max_video_seconds > 0.0,
-                "semantic_video is not supported by the configured backend/model contract"
-            );
-        }
         let model = config.ai.model_conditions();
         let game_conditions = match game {
             GameInput::Context(text) => {
@@ -125,7 +177,7 @@ pub fn run(
             }
             GameInput::Title(title) => {
                 brave::validate_title(title)?;
-                let search = config.brave.as_ref().context("--game-title requires an explicit Brave search contract; use --game-context or configure [brave]")?;
+                let search = config.brave.as_ref().context("game-name search requires an explicit Brave search contract; enter game context directly or configure Brave")?;
                 search.validate_search_contract()?;
                 json!({"kind":"generated","title_digest":crate::storage::sha256(title.as_bytes()),
                     "search_conditions_digest":crate::storage::sha256(search.search_conditions()?.as_bytes()),
@@ -159,7 +211,7 @@ pub fn run(
                 (ResolvedGameContext::direct(text), true)
             }
             GameInput::Title(title) => {
-                let search = config.brave.as_ref().context("--game-title requires an explicit Brave search contract; use --game-context or configure [brave]")?;
+                let search = config.brave.as_ref().context("game-name search requires an explicit Brave search contract; enter game context directly or configure Brave")?;
                 search.validate_search_contract()?;
                 let conditions = config.ai.cache_conditions(
                     brave::CONTEXT_PROMPT_REVISION,
@@ -176,6 +228,7 @@ pub fn run(
                         let search_client = BraveClient::new(search)?;
                         inference.validate_transport()?;
                         brave::preflight_context(inference.client.as_ref().expect("validated transport"), title)?;
+                        progress(Stage::Probing.into());
                         let videos = session.videos(tools, cancelled)?;
                         if semantic {
                             title_geometry = Some(plan_semantic_videos(videos, media, chunk_seconds, cancelled)?);
@@ -183,6 +236,7 @@ pub fn run(
                             validate_image_geometry(&videos, media)?;
                             crate::pipeline::preflight_sampled_plans(&videos, config.selection.samples_per_video, cancelled)?;
                         }
+                        progress(Stage::GameContext.into());
                         let evidence = search_client.search_cancellable(title, cancelled)?;
                         check_cancelled(cancelled)?;
                         brave::generate_context_cancellable(inference.client()?, title, &evidence, cancelled)
@@ -222,6 +276,8 @@ pub fn run(
                         durations: Default::default(),
                         events: Vec::new(),
                     };
+                    let total = videos.iter().map(|plan| plan.ranges.len()).sum();
+                    let mut current = 0;
                     for PlannedVideo { video, ranges } in videos {
                         let name = video
                             .source
@@ -230,12 +286,13 @@ pub fn run(
                             .context("semantic source name must be UTF-8")?;
                         plan.durations
                             .insert(name.to_owned(), video.duration_seconds);
-                        for (index, (start, end)) in ranges.into_iter().enumerate() {
+                        for (start, end) in ranges {
                             check_cancelled(cancelled)?;
-                            eprintln!(
-                                "semantic_video: chunk {} (checkpoint reuse or inference)",
-                                index + 1
-                            );
+                            progress(Progress {
+                                stage: Stage::VideoAnalysis,
+                                current: Some(current),
+                                total: Some(total),
+                            });
                             plan.events.extend(session.semantic_chunk(
                                 tools,
                                 &video.source,
@@ -253,6 +310,7 @@ pub fn run(
                                     )
                                 },
                             )?);
+                            current += 1;
                             ensure!(
                                 plan.events.len() <= crate::selection::MAX_CANDIDATES,
                                 "semantic plan exceeds the event limit"
@@ -278,13 +336,7 @@ pub fn run(
             model,
             game_context: persist.then(|| resolved.text().to_owned()),
         };
-        session.run(tools, &options, &conditions, cancelled, |batch| {
-            eprintln!(
-                "{}: {:?} assessment, {} candidates (cache miss)",
-                config.selection.method,
-                batch.phase,
-                batch.candidates.len()
-            );
+        session.run_with_progress(tools, &options, &conditions, cancelled, progress, |batch| {
             crate::inference::assess_cancellable(
                 inference.client()?,
                 resolved.text(),
