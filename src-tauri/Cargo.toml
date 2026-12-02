@@ -1,6 +1,6 @@
 [package]
 name = "game-screen-pick-desktop"
-version = "3.0.0"
+version = "3.0.1"
 edition = "2024"
 description = "ゲーム録画からブログ用画像を選ぶデスクトップアプリ"
 license = "MIT"
