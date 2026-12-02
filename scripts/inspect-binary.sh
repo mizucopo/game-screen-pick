@@ -27,16 +27,16 @@ case "$target" in
     readelf -d "$binary" > "$report"
     readelf --version-info "$binary" >> "$report"
     # Loader addresses vary with ASLR; retain every resolved library and path.
-    ldd "$binary" | sed -E 's/ \(0x[0-9a-f]+\)//g' >> "$report"
-    if grep -q 'not found' "$report"; then
-      printf 'Unresolved dynamic library\n' >&2; exit 1
+    ldd_output=$(ldd "$binary")
+    printf '%s\n' "$ldd_output" | sed -E 's/ \(0x[0-9a-f]+\)//g' >> "$report"
+    # GTK and WebKit load additional system libraries. Reject dependencies on
+    # unresolvable files or build-host paths, including on a machine with them installed.
+    if ! printf '%s\n' "$ldd_output" | awk '
+      $2 == "=>" && $3 !~ /^\/(usr\/)?lib[0-9]*\// {bad=1}
+      $1 ~ /^\// && $1 !~ /^\/(usr\/)?lib[0-9]*\// {bad=1}
+      END {exit bad}'; then
+      printf 'Unsupported or unresolved dynamic library\n' >&2; exit 1
     fi
-    readelf -d "$binary" | awk '/\(NEEDED\)/ {gsub(/.*\[/, ""); gsub(/\].*/, ""); print}' \
-      | while IFS= read -r dependency; do
-        case "$dependency" in libc.so.6|libm.so.6|libgcc_s.so.1|libpthread.so.0|libdl.so.2|librt.so.1|ld-linux-x86-64.so.2) ;;
-          *) printf 'Unsupported dynamic library: %s\n' "$dependency" >&2; exit 1 ;;
-        esac
-      done
     if readelf -d "$binary" | grep -Eq '\((RPATH|RUNPATH)\)'; then
       printf 'Runtime library search path must not be embedded\n' >&2; exit 1
     fi

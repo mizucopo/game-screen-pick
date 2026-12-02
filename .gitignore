@@ -11,6 +11,7 @@ config/*
 .gsp-output-locks/
 target/
 dist/
+node_modules/
 
 # Editor and OS
 .DS_Store

@@ -117,7 +117,7 @@ impl RuntimeConfig {
         Ok(())
     }
 
-    fn is_managed(&self) -> bool {
+    pub(crate) fn is_managed(&self) -> bool {
         !self.start_command.is_empty()
     }
 }

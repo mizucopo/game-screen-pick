@@ -1,36 +1,39 @@
-_commit: 3a5c098
+_commit: 74571ef
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
-project_description: ゲーム録画からブログ用画像・一覧画像・選定根拠を作るRust CLI
+dependabot_root_npm_group_exclude_patterns: []
+homebrew_tap_repository: mizucopo/homebrew-tap
+homebrew_tap_workflow: update-casks.yml
+node_version: '24'
+project_description: ゲーム録画からブログ用画像・一覧画像・選定根拠を作るデスクトップアプリ
 project_name: game-screen-pick
 project_version: 1.19.4
 repo_template_policy_ruleset_source: false
-rust_cli_release_profile: default
-rust_quality_build_release: false
-rust_quality_ffmpeg: true
-rust_quality_gate: project
-rust_quality_locked: false
-rust_quality_unittest: false
-rust_release_targets:
+rust_version: 1.99.0
+tauri_distribution_licenses:
+- target/tauri-evidence/LICENSE.txt
+- target/tauri-evidence/THIRD-PARTY-LICENSES.txt
+- target/tauri-evidence/BUILD-INFO.txt
+tauri_distribution_smoke: false
+tauri_distribution_smoke_script: tests/gui-smoke.sh
+tauri_identifier: dev.mizu.game-screen-pick
+tauri_native_pr_distribution: true
+tauri_native_pr_targets:
 - x86_64-unknown-linux-gnu
 - x86_64-pc-windows-msvc
 - aarch64-pc-windows-msvc
 - aarch64-apple-darwin
-rust_release_verify_existing_script: ''
-rust_verified_distribution:
-    compatibility: linux-glibc-2.35-macos-14-static-msvc
-    license_check: scripts/check-license-supplements.sh
-    setup_posix: scripts/install-ci-ffmpeg.sh
-    setup_windows: scripts/install-ci-windows-tools.ps1
-    smoke_archive: scripts/build-distribution.sh
-    stage: scripts/stage-release.sh
-    verify_artifacts: scripts/distribution.py
-    windows_arm_repeat:
-        name: windows_media_cancellation_removes_partial_files_and_owned_descendants
-        target: media
-    windows_test: runtime_windows
-rust_version: 1.99.0
+tauri_package_name: game-screen-pick-desktop
+tauri_product_name: Game Screen Pick
+tauri_release_commit: main
+tauri_release_native_hook: true
+tauri_release_targets:
+- x86_64-unknown-linux-gnu
+- x86_64-pc-windows-msvc
+- aarch64-pc-windows-msvc
+- aarch64-apple-darwin
+tauri_version: 2.0.4
 use_chrome_extension: false
 use_dependabot_docker_compose: false
 use_dependabot_github_actions: true
@@ -38,12 +41,18 @@ use_docker: false
 use_gh_actions_bandit: false
 use_gh_actions_cargo_audit: true
 use_gh_actions_codeql: false
-use_gh_actions_native_pr: false
-use_gh_actions_release: true
+use_gh_actions_native_pr: true
+use_gh_actions_release: false
+use_gh_actions_tauri_build: true
+use_gh_actions_tauri_homebrew_notify: true
 use_mit_license: true
+use_native_pr_hook: true
 use_python: false
 use_repo_template_policy: true
-use_rust: true
-use_tauri: false
+use_rust: false
+use_tauri: true
 use_version_management: true
-repo_template_tauri_branding_assets_created: false
+vitest_coverage: false
+vitest_environment: node
+vitest_setup_files: []
+repo_template_tauri_branding_assets_created: true
