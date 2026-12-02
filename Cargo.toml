@@ -25,8 +25,7 @@ url = { version = "2", features = ["serde"] }
 sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
-process-wrap = { version = "10.0.1", default-features = false, features = ["std", "job-object", "creation-flags"] }
-windows = { version = "0.62", default-features = false, features = ["Win32_System_Threading"] }
+process-wrap = { version = "11.0.0", default-features = false, features = ["std", "job-object", "creation-flags"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
 
 [dev-dependencies]

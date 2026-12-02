@@ -23,7 +23,7 @@ impl OwnedChild {
         #[cfg(windows)]
         let child = {
             use process_wrap::std::{CommandWrap, CreationFlags, JobObject};
-            use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+            use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
             // JobObject suspends the child before it can launch descendants,
             // assigns it to a private job, then resumes it. Failed assignment
             // or resume terminates and reaps the suspended child. No PID scan,
@@ -55,7 +55,13 @@ impl OwnedChild {
     }
 
     pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
-        self.child.try_wait()
+        #[cfg(unix)]
+        return self.child.try_wait();
+        #[cfg(windows)]
+        // Poll the leader without unwrapping its private job. The outer
+        // JobObject waits for every descendant in process-wrap 11+, but the
+        // caller needs the leader status before it can stop those descendants.
+        return self.child.inner_mut().try_wait();
     }
 
     pub(crate) fn exit_status(&mut self) -> io::Result<Option<ExitStatus>> {
@@ -92,7 +98,7 @@ impl OwnedChild {
         {
             // The private job handle, rather than the reusable PID, continues
             // to own descendants even after Windows reports the leader exit.
-            self.child.try_wait()
+            self.try_wait()
         }
     }
 
@@ -122,11 +128,9 @@ impl Drop for OwnedChild {
         }
         #[cfg(windows)]
         {
-            // try_wait reaps the native leader without a blocking receive from
-            // the job's completion port. Earlier status polls may have consumed
-            // its final notification, including when a wrapper already exited.
-            // The job remains owned until all handles are dropped below.
-            while matches!(self.child.try_wait(), Ok(None)) {
+            // The job was terminated above. Reap the leader without relying
+            // on job completion notifications or releasing the job handle early.
+            while matches!(self.try_wait(), Ok(None)) {
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
         }
