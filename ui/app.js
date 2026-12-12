@@ -538,7 +538,7 @@ if (isTauri())
       if (paths) {
         try {
           const { verifyDesktop } = await import("./smoke");
-          await verifyDesktop(paths);
+          await verifyDesktop(paths, { confirmRun, updateProgress, showResult });
           await invoke("finish_desktop_smoke", { success: true });
         } catch {
           await invoke("finish_desktop_smoke", { success: false });

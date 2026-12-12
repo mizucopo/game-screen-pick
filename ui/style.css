@@ -1,5 +1,5 @@
 :root {
-  color-scheme: dark;
+  color-scheme: only light;
   font:
     15px/1.55 -apple-system,
     BlinkMacSystemFont,
@@ -7,14 +7,17 @@
     "Hiragino Sans",
     "Yu Gothic UI",
     sans-serif;
-  color: #f3f4f7;
-  background: #191b20;
-  --sidebar: #22252a;
-  --surface: #292d33;
-  --border: #4b515c;
-  --muted: #b0b8c4;
-  --accent: #6cdddd;
-  --danger: #ffb2ae;
+  color: var(--ink);
+  background: var(--canvas);
+  --ink: #182340;
+  --muted: #536383;
+  --canvas: #f3f6fb;
+  --surface: #fff;
+  --border: #d7e0ef;
+  --control-border: #7e8eac;
+  --accent: #2c53cb;
+  --accent-hover: #203f9f;
+  --danger: #b3261e;
 }
 
 *,
@@ -41,8 +44,8 @@ input,
 select,
 textarea {
   font: inherit;
-  color: inherit;
-  border: 1px solid var(--border);
+  color: var(--ink);
+  border: 1px solid var(--control-border);
   border-radius: 0.55rem;
   background: var(--surface);
 }
@@ -52,13 +55,19 @@ button {
   padding: 0.45rem 0.85rem;
   cursor: pointer;
 }
-button:hover:not(:disabled) {
-  border-color: #858d9a;
-  background: #373d46;
+button:enabled:hover:not(.thumbnail) {
+  border-color: var(--accent);
+  background: #e8eeff;
 }
-button:disabled {
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+.segments input:disabled + span {
   cursor: default;
-  opacity: 0.48;
+  color: #5b6881;
+  background: #e8edf5;
+  border-color: var(--border);
 }
 input,
 select,
@@ -70,7 +79,7 @@ textarea {
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
-  opacity: 0.85;
+  opacity: 1;
 }
 input[type="checkbox"],
 progress {
@@ -93,16 +102,26 @@ legend {
   outline-offset: 3px;
 }
 
-.primary {
+.primary,
+.app-bar button[aria-pressed="true"],
+.segments input:checked + span {
   background: var(--accent);
   border-color: var(--accent);
-  color: #101f21;
+  color: #fff;
+}
+.primary {
   font-weight: 750;
   min-height: 2.9rem;
 }
-.primary:hover:not(:disabled) {
-  background: #a1eeee;
-  border-color: #a1eeee;
+button.primary:enabled:hover,
+.app-bar button[aria-pressed="true"]:enabled:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.app-bar button[aria-pressed="true"]:disabled,
+.segments input:checked:disabled + span {
+  background: var(--muted);
+  border-color: var(--muted);
 }
 
 .app-bar {
@@ -112,7 +131,7 @@ legend {
   padding: 0.55rem 1.45rem;
   gap: 1.8rem;
   border-bottom: 1px solid var(--border);
-  background: #202329;
+  background: var(--surface);
 }
 
 .brand {
@@ -130,13 +149,6 @@ legend {
 .app-bar button {
   min-height: 2.15rem;
   padding: 0.2rem 0.75rem;
-  background: transparent;
-  border-color: transparent;
-}
-.app-bar button[aria-pressed="true"] {
-  color: var(--accent);
-  background: #254044;
-  border-color: #3a6268;
 }
 
 .frame-mark {
@@ -166,8 +178,8 @@ main {
 
 .settings {
   padding: 1.55rem;
-  background: var(--sidebar);
-  border-right: 1px solid #32363d;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
 }
 .form-fields {
   display: grid;
@@ -250,7 +262,7 @@ main {
   display: flex;
   margin-top: 0.5rem;
   padding: 0.18rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: var(--surface);
   border-radius: 0.6rem;
 }
@@ -274,13 +286,9 @@ main {
   border: 1px solid transparent;
   border-radius: 0.42rem;
 }
-.segments input:checked + span {
-  border-color: #49838b;
-  background: #31565c;
-  color: #e4ffff;
-}
 .segments input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 
 .results {
@@ -313,7 +321,7 @@ main {
   justify-items: center;
   gap: 0.9rem;
   padding: 1rem;
-  color: var(--muted);
+  color: #b0b8c4;
   text-align: center;
 }
 .preview-empty .frame-mark {
@@ -333,7 +341,7 @@ main {
   gap: 1rem;
   padding: 0.7rem 0.85rem;
   background: var(--surface);
-  border: 1px solid #343941;
+  border: 1px solid var(--border);
   border-radius: 0 0 0.75rem 0.75rem;
 }
 .preview-meta dt,
@@ -392,6 +400,10 @@ main {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
 }
+.thumbnail:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: 1px;
+}
 .thumbnail img {
   display: block;
   width: 100%;
@@ -404,6 +416,7 @@ main {
   left: 0.3rem;
   padding: 0.05rem 0.32rem;
   background: #101318e8;
+  color: #f3f4f7;
   border-radius: 0.25rem;
   font-size: 0.8rem;
 }
@@ -415,8 +428,8 @@ main {
   gap: 0.75rem;
   min-height: 5.05rem;
   padding: 0.9rem 1.45rem;
-  background: var(--sidebar);
-  border-top: 1px solid #343941;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 .progress-status {
   display: flex;
@@ -430,17 +443,17 @@ main {
   margin-top: 0.33rem;
   width: 0.82rem;
   height: 0.82rem;
-  border: 2px solid #8792a0;
+  border: 2px solid var(--control-border);
   border-radius: 50%;
 }
 .status-icon[data-kind="active"] {
   border-color: var(--accent);
-  border-right-color: #393f48;
+  border-right-color: var(--border);
   animation: spin 1s linear infinite;
 }
 .status-icon[data-kind="success"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: #08736c;
+  background: #08736c;
 }
 .status-icon[data-kind="error"] {
   border-color: var(--danger);
@@ -480,13 +493,13 @@ dialog {
   max-height: calc(100vh - 2rem);
   margin: auto;
   color: inherit;
-  background: var(--sidebar);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.85rem;
-  box-shadow: 0 1rem 4rem #0009;
+  box-shadow: 0 1rem 4rem #18234033;
 }
 dialog::backdrop {
-  background: #080a0dc9;
+  background: #18234066;
 }
 dialog form {
   display: flex;
@@ -496,7 +509,7 @@ dialog form {
 .dialog-header,
 .dialog-footer {
   padding: 0.9rem 1.25rem;
-  background: #272b31;
+  background: var(--canvas);
 }
 .dialog-header {
   border-bottom: 1px solid var(--border);
@@ -530,7 +543,7 @@ dialog form {
 }
 .settings-section + .settings-section {
   margin-top: 1.1rem;
-  border-top: 1px solid #414750;
+  border-top: 1px solid var(--border);
   padding-top: 1.1rem;
 }
 .settings-section > * + *,
@@ -612,10 +625,10 @@ dialog form {
 .notice {
   margin: 0.65rem 0;
   padding: 0.6rem 0.7rem;
-  border: 1px solid #9a7742;
+  border: 1px solid #c98937;
   border-radius: 0.45rem;
-  background: #383024;
-  color: #f9db9e;
+  background: #fff6e5;
+  color: #8a4b08;
 }
 .transfers {
   padding-left: 1.3rem;
@@ -660,7 +673,7 @@ dialog form {
   }
   .settings {
     border-right: 0;
-    border-bottom: 1px solid #343941;
+    border-bottom: 1px solid var(--border);
   }
   .preview {
     min-height: 10rem;
