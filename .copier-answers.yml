@@ -8,7 +8,7 @@ node_version: '24'
 project_description: ゲーム録画からブログ用画像・一覧画像・選定根拠を作るデスクトップアプリ
 project_name: game-screen-pick
 project_version: 1.19.4
-rust_version: 1.99.0
+rust_version: stable
 tauri_distribution_licenses:
 - target/tauri-evidence/LICENSE.txt
 - target/tauri-evidence/THIRD-PARTY-LICENSES.txt
@@ -41,4 +41,3 @@ use_rust: false
 use_tauri: true
 use_version_management: true
 repo_template_tauri_branding_assets_created: true
-use_repo_template_policy: true
