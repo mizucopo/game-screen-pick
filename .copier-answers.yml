@@ -1,4 +1,4 @@
-_commit: 9815b17
+_commit: 6136b31
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
@@ -7,19 +7,17 @@ homebrew_tap_repository: mizucopo/homebrew-tap
 node_version: '24'
 project_description: ゲーム録画からブログ用画像・一覧画像・選定根拠を作るデスクトップアプリ
 project_name: game-screen-pick
-project_version: 1.19.4
+project_version: 2.0.4
+release_type: tauri
 rust_version: 1.99.0
 tauri_distribution_licenses:
 - target/tauri-evidence/LICENSE.txt
 - target/tauri-evidence/THIRD-PARTY-LICENSES.txt
 - target/tauri-evidence/BUILD-INFO.txt
-tauri_distribution_smoke: false
-tauri_distribution_smoke_script: tests/gui-smoke.sh
 tauri_identifier: dev.mizu.game-screen-pick
 tauri_package_name: game-screen-pick-desktop
 tauri_product_name: Game Screen Pick
 tauri_release_commit: main
-tauri_release_native_hook: true
 tauri_release_targets:
 - x86_64-unknown-linux-gnu
 - x86_64-pc-windows-msvc
@@ -28,17 +26,10 @@ tauri_release_targets:
 tauri_updater_public_key: ''
 tauri_updater_repository: ''
 tauri_updater_targets: []
-tauri_version: 2.0.4
 use_chrome_extension: false
-use_dependabot_docker_compose: false
 use_docker: false
-use_gh_actions_release: false
-use_gh_actions_tauri_build: true
-use_gh_actions_tauri_homebrew_notify: true
 use_mit_license: true
 use_python: false
 use_rust: false
 use_tauri: true
-use_version_management: true
 repo_template_tauri_branding_assets_created: true
-use_repo_template_policy: true
