@@ -9,7 +9,7 @@ project_description: ゲーム録画からブログ用画像・一覧画像・�
 project_name: game-screen-pick
 project_version: 2.0.4
 release_type: tauri
-rust_version: 1.99.0
+rust_version: stable
 tauri_distribution_licenses:
 - target/tauri-evidence/LICENSE.txt
 - target/tauri-evidence/THIRD-PARTY-LICENSES.txt
