@@ -31,8 +31,10 @@ FFmpeg と FFprobe は同じビルドから用意してください。Ubuntu 22.
 1. [GUI 版をインストール](../README.md#インストール)します。ZIP を使う場合は別の場所に展開してください。移行中や自動処理で CLI が必要な間は、利用中の CLI を保持してください。公開済みの CLI 版と利用手順は、対応する [GitHub Release](https://github.com/mizucopo/game-screen-pick/releases) とそのタグの README にあります。
 2. 旧 CLI の設定を参考に、「接続設定・詳細設定」で接続先やモデル、対応仕様を入力します。GUI 版は TOML ファイルを読み込みません。入力した設定はアプリを閉じるまで有効です。推論サーバーは事前に起動してください。
 3. 以前と同じ録画フォルダと枚数、解析方式、ゲームの文脈を設定します。出力先を以前と同じ場所にすると、内容と条件を確認して完成結果を再利用できます。最初の動作確認は別の空フォルダでも行えます。
-4. 以前キャッシュの場所を指定していた場合は、詳細設定で同じフォルダを選びます。標準のキャッシュは出力フォルダと同じ親にある `.game-screen-pick-cache` です。その中の `game-screen-pick-rust-v1` と過去の成果物はそのまま使えます。
+4. 以前キャッシュの場所を指定していた場合は、詳細設定で同じフォルダを選びます。標準のキャッシュは出力フォルダと同じ親にある `.game-screen-pick-cache` です。
 5. AI の認証が必要な場合は「AI 接続」の API キー欄に入力します。Brave のキーは「Brave 検索設定」に入力するか、アプリが受け取る環境変数 `GAME_SCREEN_PICK_BRAVE_API_KEY` で指定できます。
+
+GUI 版では、対応する推論レベルを画面の順序（`none`、`low`、`medium`、`high`）で扱います。Brave 検索の待ち時間は最大 30 秒、応答サイズの上限は 1 MiB です。旧設定と推論レベルの並び順や検索時の上限が異なると、同じ録画でも再処理が必要になる場合があります。外部通信を避けて再利用できるか確認するには「キャッシュのみで実行する」を選んでください。
 
 [mizucopo/homebrew-tap の旧 CLI Formula](https://github.com/mizucopo/homebrew-tap/blob/main/Formula/game-screen-pick.rb) は GUI 版と併用できます。CLI が不要になったら `brew uninstall --formula mizucopo/tap/game-screen-pick` で旧 CLI をアンインストールできます。録画、設定、成果物、キャッシュは利用者のフォルダに保持してください。
 
