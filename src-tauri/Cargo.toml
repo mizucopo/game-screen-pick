@@ -1,5 +1,5 @@
 [package]
-name = "game-screen-pick-desktop"
+name = "game-screen-pick"
 version = "3.0.1"
 edition = "2024"
 description = "ゲーム録画からブログ用画像を選ぶデスクトップアプリ"
@@ -15,7 +15,7 @@ tauri-build = { version = "~2.8.0", features = [] }
 
 [dependencies]
 anyhow = "1"
-game-screen-pick = { path = ".." }
+game-screen-pick = { package = "game-screen-pick-core", path = ".." }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "~2.13.0", features = [] }
 tauri-plugin-dialog = "2"

@@ -1230,6 +1230,19 @@ dependencies = [
 
 [[package]]
 name = "game-screen-pick"
+version = "3.0.1"
+dependencies = [
+ "anyhow",
+ "game-screen-pick-core",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+]
+
+[[package]]
+name = "game-screen-pick-core"
 version = "2.0.4"
 dependencies = [
  "anyhow",
@@ -1248,19 +1261,6 @@ dependencies = [
  "toml",
  "url",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "game-screen-pick-desktop"
-version = "3.0.1"
-dependencies = [
- "anyhow",
- "game-screen-pick",
- "serde",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
 ]
 
 [[package]]

@@ -36,7 +36,7 @@
       {
         "path": "src-tauri/Cargo.lock",
         "format": "toml-lock",
-        "package": "game-screen-pick-desktop",
+        "package": "game-screen-pick",
 
         "optional": true
       }

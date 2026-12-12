@@ -1,4 +1,4 @@
-_commit: 6136b31
+_commit: 4afca0b
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
@@ -15,7 +15,6 @@ tauri_distribution_licenses:
 - target/tauri-evidence/THIRD-PARTY-LICENSES.txt
 - target/tauri-evidence/BUILD-INFO.txt
 tauri_identifier: dev.mizu.game-screen-pick
-tauri_package_name: game-screen-pick-desktop
 tauri_product_name: Game Screen Pick
 tauri_release_commit: main
 tauri_release_targets:
@@ -24,7 +23,6 @@ tauri_release_targets:
 - aarch64-pc-windows-msvc
 - aarch64-apple-darwin
 tauri_updater_public_key: ''
-tauri_updater_repository: ''
 tauri_updater_targets: []
 use_chrome_extension: false
 use_docker: false
