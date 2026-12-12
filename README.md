@@ -57,3 +57,5 @@ FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は
 `npm ci` で依存を用意し、`npm run tauri -- dev` で起動します。OS ごとの開発依存は [Tauri の開発環境](https://v2.tauri.app/start/prerequisites/) を参照してください。
 
 共通の画面・アプリの品質ゲートは `npm run check`、Rust コアの品質ゲートは `sh tests/check.sh` です。コアのテストには FFmpeg／FFprobe が必要です。合成素材と固定応答の検証範囲、および実録画・実モデルの評価手順は [検証状況](docs/verification.md) を参照してください。
+
+ルートの Rust ライブラリを別プロジェクトから利用する場合は、既存のパス依存 `game-screen-pick` に `package = "game-screen-pick-core"` を追加してください。Rust コードの `game_screen_pick` はそのまま使えます。
