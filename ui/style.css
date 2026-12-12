@@ -344,7 +344,6 @@ main {
 }
 .preview-meta dd,
 .run-summary dd,
-.profile-info,
 .transfers li {
   overflow-wrap: anywhere;
 }
@@ -576,13 +575,7 @@ dialog form {
 .inference-options legend {
   margin-bottom: 0.2rem;
 }
-.dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.help,
-.profile-info {
+.help {
   color: var(--muted);
   font-size: 0.88rem;
 }

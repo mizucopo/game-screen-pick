@@ -12,7 +12,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{Config, ConnectionSettings, InferenceLevel, ProtocolConfig, SelectionConfig},
+    config::{Config, ConnectionSettings, SelectionConfig},
     domain::{GameInput, SelectionMethod},
     extraction,
     media::{MediaTools, discover_inputs},
@@ -21,53 +21,6 @@ use crate::{
     storage::{checked_path, read_regular, sha256},
     workflow::{self, Progress, Stage},
 };
-
-#[derive(Serialize)]
-pub struct Profile {
-    method: String,
-    backend: String,
-    base_url: String,
-    model: String,
-    inference_level: InferenceLevel,
-    timeout_seconds: u64,
-    cache_revision: String,
-    samples_per_video: usize,
-    context_delta_seconds: f64,
-    semantic_chunk_seconds: f64,
-    protocol: Option<ProtocolConfig>,
-    has_api_key: bool,
-    has_brave: bool,
-    has_runtime: bool,
-}
-
-impl Profile {
-    pub fn load(path: &Path) -> Result<Self> {
-        let config = load_config(path)?;
-        let has_api_key = config.ai.has_configured_key();
-        Ok(Self {
-            method: config.selection.method.to_string(),
-            backend: config.ai.backend.to_string(),
-            base_url: config.ai.base_url.to_string(),
-            model: config.ai.model,
-            inference_level: config.ai.inference_level,
-            timeout_seconds: config.ai.timeout_seconds,
-            cache_revision: config.ai.cache_revision,
-            samples_per_video: config.selection.samples_per_video,
-            context_delta_seconds: config.selection.context_delta_seconds,
-            semantic_chunk_seconds: config.selection.semantic_chunk_seconds,
-            protocol: config.ai.protocol,
-            has_api_key,
-            has_brave: config.brave.is_some(),
-            has_runtime: config.runtime.is_some_and(|runtime| runtime.is_managed()),
-        })
-    }
-}
-
-fn load_config(path: &Path) -> Result<Config> {
-    let path = absolute_path(path)?;
-    let bytes = read_regular(&path, 1024 * 1024).context("cannot read TOML profile")?;
-    Config::parse(std::str::from_utf8(&bytes).context("TOML profile must be UTF-8")?)
-}
 
 fn absolute_path(path: &Path) -> Result<PathBuf> {
     ensure!(path.is_absolute(), "please select an absolute path");
@@ -87,7 +40,6 @@ pub struct SelectionRequest {
     input_directory: PathBuf,
     output_directory: PathBuf,
     cache_directory: Option<PathBuf>,
-    config_path: Option<PathBuf>,
     count: usize,
     method: SelectionMethod,
     game_mode: GameMode,
@@ -113,7 +65,6 @@ pub struct Preflight {
     input_files: Vec<String>,
     output_directory: PathBuf,
     transfers: Vec<Transfer>,
-    managed_runtime: bool,
     recovery_pending: bool,
 }
 
@@ -131,33 +82,21 @@ impl SelectionRequest {
     /// Checks configuration and owned paths without starting external processes,
     /// resolving transport, creating locks, or writing output or checkpoints.
     pub fn prepare(self) -> Result<(PreparedSelection, Preflight)> {
-        let config_path = self.config_path.as_deref().map(absolute_path).transpose()?;
-        let profile = config_path.as_deref().map(load_config).transpose()?;
-        let ai = self
-            .connection
-            .validate(profile.as_ref().map(|config| &config.ai))?;
-        let previous = profile
-            .as_ref()
-            .map(|config| config.selection.clone())
-            .unwrap_or_default();
+        let defaults = SelectionConfig::default();
         let config = Config {
             selection: SelectionConfig {
                 method: self.method,
-                samples_per_video: self.samples_per_video.unwrap_or(previous.samples_per_video),
+                samples_per_video: self.samples_per_video.unwrap_or(defaults.samples_per_video),
                 context_delta_seconds: self
                     .context_delta_seconds
-                    .unwrap_or(previous.context_delta_seconds),
+                    .unwrap_or(defaults.context_delta_seconds),
                 semantic_chunk_seconds: self
                     .semantic_chunk_seconds
-                    .unwrap_or(previous.semantic_chunk_seconds),
+                    .unwrap_or(defaults.semantic_chunk_seconds),
             },
-            // Runtime wrappers are scoped to the complete legacy service URL.
-            runtime: profile
-                .as_ref()
-                .filter(|c| c.ai.base_url == ai.base_url && c.ai.backend == ai.backend)
-                .and_then(|c| c.runtime.clone()),
-            brave: self.brave.or_else(|| profile.and_then(|c| c.brave)),
-            ai,
+            ai: self.connection.validate()?,
+            brave: self.brave,
+            runtime: None,
         };
         config.selection.validate()?;
         if let Some(brave) = &config.brave {
@@ -210,19 +149,15 @@ impl SelectionRequest {
         .context("キャッシュフォルダ")?;
         ensure!(
             !cache_directory.starts_with(&input_directory)
-                && !input_directory.starts_with(&cache_directory)
-                && config_path
-                    .as_ref()
-                    .is_none_or(|path| !path.starts_with(&cache_directory)),
-            "入力、キャッシュ、設定ファイルの場所が重複しています。"
+                && !input_directory.starts_with(&cache_directory),
+            "入力フォルダとキャッシュフォルダが重複しています。"
         );
         ensure!(
             !cache_directory.exists() || cache_directory.is_dir(),
             "キャッシュにはフォルダを指定してください。"
         );
 
-        let mut protected = vec![input_directory.as_path(), cache_directory.as_path()];
-        protected.extend(config_path.iter().map(PathBuf::as_path));
+        let protected = [input_directory.as_path(), cache_directory.as_path()];
         let recovery_pending =
             match Output::validate(&output_directory, &protected, &AtomicBool::new(false)) {
                 Ok(_) => false,
@@ -243,11 +178,6 @@ impl SelectionRequest {
             })
             .collect();
         let transfers = transfer_plan(&config, &game, self.cache_only);
-        let managed_runtime = !self.cache_only
-            && config
-                .runtime
-                .as_ref()
-                .is_some_and(|runtime| runtime.is_managed());
         Ok((
             PreparedSelection {
                 config,
@@ -256,7 +186,7 @@ impl SelectionRequest {
                     input_directory,
                     output_directory: output_directory.clone(),
                     cache_directory,
-                    config: config_path,
+                    config: None,
                 },
                 game,
                 count: self.count,
@@ -268,7 +198,6 @@ impl SelectionRequest {
                 input_files,
                 output_directory,
                 transfers,
-                managed_runtime,
                 recovery_pending,
             },
         ))

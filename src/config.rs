@@ -174,10 +174,6 @@ impl fmt::Debug for AiConfig {
 }
 
 impl AiConfig {
-    pub(crate) fn has_configured_key(&self) -> bool {
-        self.api_key.is_some()
-    }
-
     pub fn resolved_api_key(&self) -> Option<String> {
         let fallback = self
             .use_env_key
@@ -278,7 +274,7 @@ impl Config {
             "semantic_video" => SelectionMethod::SemanticVideo,
             _ => bail!("selection.method must be sampled_frames or semantic_video"),
         };
-        let mut ai = raw.ai.validate(None)?;
+        let mut ai = raw.ai.validate()?;
         ai.use_env_key = true;
         if let Some(brave) = &raw.brave {
             brave.validate()?;
@@ -328,7 +324,7 @@ impl SelectionConfig {
 }
 
 impl ConnectionSettings {
-    pub(crate) fn validate(self, previous: Option<&AiConfig>) -> Result<AiConfig> {
+    pub(crate) fn validate(self) -> Result<AiConfig> {
         let backend = match self.backend.as_str() {
             "strata" => Backend::Strata,
             "vllm" => Backend::Vllm,
@@ -352,12 +348,7 @@ impl ConnectionSettings {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
 
-        let previous =
-            previous.filter(|config| config.base_url == base_url && config.backend == backend);
-        let protocol = self
-            .protocol
-            .or_else(|| previous.and_then(|config| config.protocol.clone()));
-        if let Some(protocol) = &protocol {
+        if let Some(protocol) = &self.protocol {
             protocol.validate(backend, inference_level)?;
         }
         Ok(AiConfig {
@@ -367,9 +358,10 @@ impl ConnectionSettings {
             inference_level,
             timeout_seconds: self.timeout_seconds,
             cache_revision,
-            protocol,
-            api_key: api_key.or_else(|| previous.and_then(|config| config.api_key.clone())),
-            use_env_key: previous.is_some(),
+            protocol: self.protocol,
+            api_key,
+            // Only a connection defined in a local config may use the environment key.
+            use_env_key: false,
         })
     }
 }
