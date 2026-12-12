@@ -1,5 +1,5 @@
 import { Channel, invoke as invokeTauri, isTauri } from "@tauri-apps/api/core";
-import { formatFrameTime, orderedInferenceLevels, redactCredentials } from "../src/ui-logic";
+import { formatFrameTime, redactCredentials } from "../src/ui-logic";
 
 const element = (id) => document.getElementById(id);
 const value = (id) => element(id).value;
@@ -22,9 +22,6 @@ const previewImage = element("preview-image");
 const previewEmpty = element("preview-empty");
 
 let currentMode = "selection";
-let configPath = null;
-let profileConnection = null;
-let loadingProfile = false;
 let busy = false;
 let cancelling = false;
 let activeProgress = null;
@@ -132,7 +129,7 @@ function selectMode(mode) {
 
 async function choosePath(button) {
   button.disabled = true;
-  if (settingsDialog.open) profileError(null);
+  if (settingsDialog.open) settingsError(null);
   try {
     const path = await invoke("choose_path", { kind: button.dataset.pick });
     if (!path) return;
@@ -147,7 +144,7 @@ async function choosePath(button) {
       field.value = path;
     }
   } catch (error) {
-    if (settingsDialog.open) profileError(error);
+    if (settingsDialog.open) settingsError(error);
     else status("フォルダまたはファイルの選択に失敗しました", "error", errorText(error));
   } finally {
     button.disabled = false;
@@ -172,11 +169,6 @@ function updateProtocolFields() {
 }
 
 function updateBraveFields() {
-  const enabled = checked("manual-brave");
-  element("brave-fields").hidden = !enabled;
-  element("brave-fields").disabled = !enabled;
-  if (!enabled) element("brave-api-key").value = "";
-
   for (const declaration of document.querySelectorAll("[data-contract]")) {
     const reference = element(declaration.dataset.contract);
     reference.parentElement.hidden = !declaration.checked;
@@ -184,115 +176,13 @@ function updateBraveFields() {
   }
 }
 
-function profileError(error) {
+function settingsError(error) {
   element("settings-error").textContent = error ? errorText(error) : "";
   element("settings-error").hidden = !error;
 }
 
-function fillSettings(source, fields) {
-  for (const [key, id] of Object.entries(fields)) {
-    if (source[key] !== undefined) element(id).value = source[key] ?? "";
-  }
-}
-
-function applyProfile(path, profile) {
-  configPath = path;
-  profileConnection = profile;
-  fillSettings(profile, {
-    backend: "backend",
-    base_url: "base-url",
-    model: "model",
-    inference_level: "inference-level",
-    timeout_seconds: "timeout-seconds",
-    cache_revision: "cache-revision",
-    samples_per_video: "samples-per-video",
-    context_delta_seconds: "context-delta-seconds",
-    semantic_chunk_seconds: "semantic-chunk-seconds",
-  });
-  const method = [...document.querySelectorAll('[name="method"]')].find(
-    (radio) => radio.value === profile.method,
-  );
-  if (method) method.checked = true;
-  connectionChanged();
-  element("manual-brave").checked = false;
-  updateBraveFields();
-
-  const { protocol } = profile;
-  element("enable-protocol").checked = Boolean(protocol);
-  element("enable-media").checked = Boolean(protocol?.media);
-  if (protocol) {
-    fillSettings(protocol, {
-      response_model: "response-model",
-      reasoning_format: "reasoning-format",
-      max_output_tokens: "max-output-tokens",
-      max_request_bytes: "max-request-bytes",
-      max_response_bytes: "max-response-bytes",
-      max_attempts: "max-attempts",
-    });
-    element("json-schema").checked = protocol.json_schema;
-    for (const level of document.querySelectorAll('[name="supported-level"]')) {
-      level.checked = protocol.supported_inference_levels.includes(level.value);
-    }
-    if (protocol.media) {
-      fillSettings(protocol.media, {
-        vision_revision: "vision-revision",
-        max_images: "max-images",
-        max_image_pixels: "max-image-pixels",
-        max_image_edge: "max-image-edge",
-        max_video_bytes: "max-video-bytes",
-        max_video_seconds: "max-video-seconds",
-      });
-    }
-  }
-  updateProtocolFields();
-
-  const enabled = [];
-  if (profile.has_brave) enabled.push("Brave 検索");
-  if (profile.has_runtime) enabled.push("推論サーバーの管理");
-  element("profile-info").textContent = enabled.length ? `${path}（${enabled.join("・")}）` : path;
-  element("profile-info").hidden = false;
-  element("clear-profile").hidden = false;
-}
-
-async function loadProfile() {
-  const button = element("load-profile");
-  loadingProfile = true;
-  button.disabled = true;
-  element("close-settings").disabled = true;
-  element("clear-profile").disabled = true;
-  profileError(null);
-  try {
-    const path = await invoke("choose_path", { kind: "config" });
-    if (path) applyProfile(path, await invoke("load_profile", { path }));
-  } catch (error) {
-    profileError(error);
-  } finally {
-    loadingProfile = false;
-    button.disabled = false;
-    element("close-settings").disabled = false;
-    element("clear-profile").disabled = false;
-  }
-}
-
 function connectionChanged() {
-  const key = element("api-key");
-  key.value = "";
-  key.placeholder = "";
-  if (
-    profileConnection?.has_api_key &&
-    value("backend") === profileConnection.backend &&
-    value("base-url") === profileConnection.base_url
-  )
-    key.placeholder = "読み込んだ設定のキーを使用";
-}
-
-function clearProfile() {
-  configPath = null;
-  profileConnection = null;
-  connectionChanged();
-  element("profile-info").hidden = true;
-  element("clear-profile").hidden = true;
-  profileError(null);
+  element("api-key").value = "";
 }
 
 function protocolSettings() {
@@ -303,10 +193,7 @@ function protocolSettings() {
   return {
     response_model: optional("response-model"),
     reasoning_format: value("reasoning-format"),
-    supported_inference_levels: orderedInferenceLevels(
-      checkedLevels,
-      profileConnection?.protocol?.supported_inference_levels,
-    ),
+    supported_inference_levels: checkedLevels,
     json_schema: checked("json-schema"),
     max_output_tokens: number("max-output-tokens"),
     max_request_bytes: number("max-request-bytes"),
@@ -326,7 +213,7 @@ function protocolSettings() {
 }
 
 function braveSettings() {
-  if (value("game-mode") !== "title" || !checked("manual-brave")) return null;
+  if (value("game-mode") !== "title") return null;
   const quotaConfirmed = checked("brave-quota-confirmed");
   const contextConfirmed = checked("brave-context-confirmed");
   const storageConfirmed = checked("brave-storage-confirmed");
@@ -350,7 +237,6 @@ function selectionRequest() {
     input_directory: value("input-directory"),
     output_directory: value("output-directory"),
     cache_directory: optional("cache-directory"),
-    config_path: configPath,
     count: number("count"),
     method: document.querySelector('[name="method"]:checked').value,
     game_mode: gameMode,
@@ -401,7 +287,6 @@ function confirmRun(plan) {
   transfers.hidden = plan.transfers.length === 0;
   element("no-transfer").hidden = !transfers.hidden;
   element("transfer-condition").hidden = transfers.hidden;
-  element("managed-runtime").hidden = !plan.managed_runtime;
   confirmation.returnValue = "";
   return new Promise((resolve) => {
     confirmation.addEventListener("close", () => resolve(confirmation.returnValue === "run"), {
@@ -417,7 +302,7 @@ async function selectScreens(start) {
   if (!protocol.checked) {
     protocol.closest("details").open = true;
     settingsDialog.showModal();
-    profileError("選定に使うモデルの対応仕様を設定してください。");
+    settingsError("選定に使うモデルの対応仕様を設定してください。");
     protocol.focus();
     return;
   }
@@ -621,11 +506,6 @@ for (const button of document.querySelectorAll("[data-pick]"))
   });
 for (const button of document.querySelectorAll("[data-settings]"))
   button.addEventListener("click", () => settingsDialog.showModal());
-element("load-profile").addEventListener("click", loadProfile);
-element("clear-profile").addEventListener("click", clearProfile);
-settingsDialog.addEventListener("cancel", (event) => {
-  if (loadingProfile) event.preventDefault();
-});
 element("base-url").addEventListener("change", connectionChanged);
 element("backend").addEventListener("change", connectionChanged);
 element("game-mode").addEventListener("change", updateGameMode);

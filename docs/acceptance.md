@@ -9,13 +9,13 @@
 
 - 入力・出力フォルダ、枚数（1〜999）、解析方式、非空のゲームの文脈を選定前に設定する。
   文脈は入力またはゲーム名検索で指定する。
-- TOML は `[selection] method = "sampled_frames" | "semantic_video"` と `[ai]` を基本とする。
+- Rust ライブラリの TOML は `[selection] method = "sampled_frames" | "semantic_video"` と `[ai]` を基本とする。
   `[ai]` は `backend`（`strata`／`vllm`）、`base_url`、`model`、`inference_level`、
   `timeout_seconds`、`cache_revision` を明示必須とする。認証は非空 `api_key` 優先、
   なければ `GAME_SCREEN_PICK_API_KEY` を使う。model／推論レベルに暗黙 default を置かない。
   検索・media・runtime の契約は [設定・抽出・選定](technical-reference.md) と [AI 接続](ai-client.md) に従う。
 - 未知 key・型・範囲・排他違反・非対応の推論レベル／media を説明して拒否する。
-  設定 file の不在や誤りで暗黙に別の設定へ切り替えない。
+  ライブラリは設定 file の不在や誤りで暗黙に別の設定へ切り替えない。
 - 入力直下の通常 file のみを、拡張子を大文字小文字無視で `.mp4`／`.mkv`／`.mov`／`.webm` と判定し、
   UTF-8 ファイル名の順で探索する。再帰探索・symlink 追跡はしない。対象動画の symlink、不正 path、空集合は拒否する。
 - attached picture を除く映像 stream のうち、最小の stream index を選ぶ。probe・抽出・semantic chunk は同じ index を使う。
@@ -99,7 +99,8 @@ GUI への切り替え時は以下を確認する。
   接続先、モデル、認証、ゲーム名からの検索、キャッシュのみの実行と詳細条件は設定画面で扱う。
 - 「事前確認」で設定・入力・出力・キャッシュの問題を表示する。通信、書き込み、外部コマンドの起動は 0 件とする。
   選定開始前に、AI 接続先と送信する候補画像・動画区間、検索を使う場合はその送信先と対象が分かる。
-  API キーは入力欄でマスクし、読み込んだキーを画面へ出さず、ログ・レポート・配布物へ含めない。
+  GUI は TOML を読み込まず、AI の認証には画面で入力したキーだけを使う。
+  API キーは入力欄でマスクし、ログ・レポート・配布物へ含めない。
 - 選定中は方式、工程、進捗、失敗理由を画面で確認できる。完成後はサムネイルと拡大画像、
   元動画名、時刻、選定理由を表示し、OS のファイルマネージャーで出力先を開ける。
 - 「時刻指定の抽出」で、推論設定や認証なしに 1 本の録画から指定フレームと前後のフレームを取り出せる。

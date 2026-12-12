@@ -26,7 +26,7 @@ FFmpeg、FFprobe、jq、配布検証用の Python 3.11 以降を用意する。C
 | disk／公開／cleanup／中断                                | `src/output.rs` の staging・rename・journal recovery・部分 cleanup の負例、`tests/runtime.rs` の所有session・停止失敗、`tests/http_cancellation.rs` の HTTP 待ち受けの中断と、`tests/workflow.rs` の Unix テスト子プロセスへの SIGINT・終了コード 130 を確認する。                                                             |
 | Windows 固有の保護と中断                                 | `tests/cache.rs`／`tests/native_validation.rs`／`src/output.rs` の File ID・変更検出・cross-process lock・case別名・junction/reparse・既存出力保持、`tests/media.rs`／`tests/runtime_windows.rs` のJob Object・子孫終了・HTTP中断・hung stop・無関係process保持を検証する。Windows x64／ARM64 のネイティブ runner で確認する。 |
 | 時刻指定の抽出と未所有出力の保護                         | `desktop_extraction_matches_fixture_and_selection_keeps_unowned_output` では、合成録画から前・中央・後のフレームを抽出して、画素、元動画名、実時刻を照合する。選定で未所有ファイルの保持を確認する。                                                                                                                           |
-| 事前確認と旧版からの移行                                 | `desktop_preflight_and_cache_only_preserve_legacy_owned_output` が、設定読み込み時の認証情報の非出力、事前確認の無通信・無書き込み、確認後に追加された録画の拒否、旧版と互換の完成成果物の再利用、プレビュー画像の差し替え検出を確認する。                                                                                     |
+| 事前確認と旧版からの移行                                 | `desktop_preflight_and_cache_only_preserve_legacy_owned_output` が、設定ファイルの指定拒否、事前確認の認証情報の非出力・無通信・無書き込み、確認後に追加された録画の拒否、旧版と互換の完成成果物の再利用、プレビュー画像の差し替え検出を確認する。                                                                             |
 | 台本の時間分散 guard                                     | ソース checkout の `tests/fixtures/README.md` の固定 tuple を `fixture_contract.jq` が検査。candidate・eventの同時時刻縮小、source交換、context変更、ID取り違えの負例を拒否する。                                                                                                                                              |
 
 合成素材だけを手元へ保存するには、空の検証用 directory を指定する。
@@ -66,7 +66,7 @@ npm run tauri -- dev
 - 選定の確認画面に送信先と対象が表示される。キャンセルで処理が始まらず、開始後には進捗と失敗理由が確認できる。
 - 合成録画と固定応答で選定し、画像、元動画名、時刻、選定理由が実際のファイルやレポートと一致する。出力フォルダを開ける。
 - 時刻指定の抽出を AI 接続なしで行い、出力の PNG と要求時刻・実時刻を照合する。
-- 旧 CLI の設定・成果物・キャッシュを使って、再開・完成結果の再利用と、編集済み出力の拒否を確認する。
+- 旧 CLI と同じ条件を画面で入力し、既存の成果物・キャッシュを使って、再開・完成結果の再利用と、編集済み出力の拒否を確認する。
 
 ## 計測の意味
 

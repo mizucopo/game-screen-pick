@@ -12,9 +12,7 @@ use std::{
 
 use anyhow::{Result, ensure};
 use game_screen_pick::{
-    desktop::{
-        DesktopResult, ExtractRequest, Preflight, PreparedSelection, Profile, SelectionRequest,
-    },
+    desktop::{DesktopResult, ExtractRequest, Preflight, PreparedSelection, SelectionRequest},
     workflow::Progress,
 };
 use serde::{Deserialize, Serialize};
@@ -99,7 +97,6 @@ async fn blocking<T: Send + 'static>(
 enum PathKind {
     Folder,
     Video,
-    Config,
 }
 
 #[tauri::command]
@@ -111,18 +108,12 @@ async fn choose_path(window: WebviewWindow, kind: PathKind) -> CommandResult<Opt
             PathKind::Video => dialog
                 .add_filter("録画", &["mp4", "mkv", "mov", "webm"])
                 .blocking_pick_file(),
-            PathKind::Config => dialog.add_filter("TOML", &["toml"]).blocking_pick_file(),
         };
         chosen
             .map(|selection| selection.into_path().map_err(Into::into))
             .transpose()
     })
     .await
-}
-
-#[tauri::command]
-async fn load_profile(path: PathBuf) -> CommandResult<Profile> {
-    blocking(move || Profile::load(&path)).await
 }
 
 #[derive(Serialize)]
@@ -319,7 +310,6 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             choose_path,
-            load_profile,
             preflight,
             run_selection,
             extract_frames,

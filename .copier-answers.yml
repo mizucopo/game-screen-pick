@@ -1,4 +1,4 @@
-_commit: 74571ef
+_commit: c7cf991
 _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
@@ -9,8 +9,8 @@ node_version: '24'
 project_description: ゲーム録画からブログ用画像・一覧画像・選定根拠を作るデスクトップアプリ
 project_name: game-screen-pick
 project_version: 1.19.4
-repo_template_policy_ruleset_source: false
 rust_version: 1.99.0
+tauri_credential_contract: false
 tauri_distribution_licenses:
 - target/tauri-evidence/LICENSE.txt
 - target/tauri-evidence/THIRD-PARTY-LICENSES.txt
@@ -33,6 +33,9 @@ tauri_release_targets:
 - x86_64-pc-windows-msvc
 - aarch64-pc-windows-msvc
 - aarch64-apple-darwin
+tauri_updater_public_key: ''
+tauri_updater_repository: ''
+tauri_updater_targets: []
 tauri_version: 2.0.4
 use_chrome_extension: false
 use_dependabot_docker_compose: false

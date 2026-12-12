@@ -219,16 +219,6 @@
       <form id="settings-form" method="dialog">
         <header class="dialog-header"><h2 id="settings-heading">接続設定・詳細設定</h2></header>
         <div class="dialog-body" id="settings-body">
-          <section class="settings-section" aria-labelledby="profile-heading">
-            <h3 id="profile-heading">既存の TOML 設定</h3>
-            <p class="help">以前の接続設定と、登録済みの検索・実行環境の設定を引き継げます。</p>
-            <div class="dialog-actions">
-              <button type="button" id="load-profile">既存設定を読み込む</button>
-              <button type="button" id="clear-profile" hidden>読み込みを解除</button>
-            </div>
-            <p class="profile-info" id="profile-info" hidden></p>
-          </section>
-
           <section class="settings-section" aria-labelledby="connection-heading">
             <h3 id="connection-heading">AI 接続</h3>
             <div class="settings-grid">
@@ -449,11 +439,7 @@
             </p>
             <details id="brave-settings">
               <summary>Brave 検索設定</summary>
-              <label class="check"
-                ><input id="manual-brave" type="checkbox" />画面で Brave 検索を設定する</label
-              >
-              <p class="help">読み込んだ TOML の Brave 設定を使う場合は、チェックを外します。</p>
-              <fieldset id="brave-fields" hidden disabled>
+              <fieldset id="brave-fields">
                 <div class="settings-grid">
                   <label
                     >国コード<input
@@ -632,7 +618,7 @@
         </div>
         <p class="dialog-error" id="settings-error" role="alert" hidden></p>
         <footer class="dialog-footer">
-          <button type="submit" id="close-settings" class="primary" formnovalidate>閉じる</button>
+          <button type="submit" class="primary" formnovalidate>閉じる</button>
         </footer>
       </form>
     </dialog>
@@ -664,9 +650,6 @@
             以下は、キャッシュにない処理が必要な場合の送信先と内容です。
           </p>
           <ul id="transfers" class="transfers" hidden></ul>
-          <p class="help" id="managed-runtime" hidden>
-            キャッシュにない処理が必要な場合、設定された推論サーバーを起動・停止します。
-          </p>
         </div>
         <footer class="dialog-footer">
           <button type="submit" value="cancel" autofocus>戻る</button>

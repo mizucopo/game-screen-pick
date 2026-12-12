@@ -1640,10 +1640,7 @@ fn unconfirmed_search_and_unowned_output_fail_before_all_external_operations() {
 
 #[test]
 fn desktop_preflight_and_cache_only_preserve_legacy_owned_output() {
-    use game_screen_pick::{
-        desktop::{Profile, SelectionRequest},
-        workflow::Stage,
-    };
+    use game_screen_pick::{desktop::SelectionRequest, workflow::Stage};
     use std::sync::atomic::AtomicBool;
 
     let directory = tempfile::tempdir().unwrap();
@@ -1652,38 +1649,33 @@ fn desktop_preflight_and_cache_only_preserve_legacy_owned_output() {
     let brave = brave();
     setup(&root, &ai, &brave, "semantic_video", true);
     let config_path = root.join("config.toml");
-    let source = fs::read_to_string(&config_path).unwrap().replace(
-        "backend = \"vllm\"",
-        "backend = \"vllm\"\napi_key = \"desktop-test-secret\"",
-    );
-    fs::write(&config_path, source).unwrap();
-    let profile = serde_json::to_string(&Profile::load(&config_path).unwrap()).unwrap();
-    assert!(!profile.contains("desktop-test-secret"));
-    assert!(!profile.contains("search-secret"));
+    // Match the legacy fixture's settings using only the desktop request fields.
+    let fixture: Value = toml::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+    let mut request = json!({
+        "input_directory": root.join("input"),
+        "output_directory": root.join("output"),
+        "count": 2,
+        "method": "semantic_video",
+        "game_mode": "title",
+        "game_text": "Example Game",
+        "cache_only": false,
+        "samples_per_video": 6,
+        "semantic_chunk_seconds": 1.5,
+        "connection": fixture["ai"],
+        "brave": fixture["brave"],
+    });
+    request["connection"]["api_key"] = json!("desktop-test-secret");
+    let mut legacy = request.clone();
+    legacy["config_path"] = json!(config_path);
+    assert!(serde_json::from_value::<SelectionRequest>(legacy).is_err());
 
-    let request = |cache_only| {
-        serde_json::from_value::<SelectionRequest>(json!({
-            "input_directory": root.join("input"),
-            "output_directory": root.join("output"),
-            "config_path": config_path,
-            "count": 2,
-            "method": "semantic_video",
-            "game_mode": "title",
-            "game_text": "Example Game",
-            "cache_only": cache_only,
-            "connection": {
-                "backend": "vllm",
-                "base_url": format!("{}/v1", ai.url),
-                "model": "fixture-vision",
-                "inference_level": "none",
-                "timeout_seconds": 10,
-                "cache_revision": "fixture-v1",
-            },
-        }))
+    let (prepared, preflight) = serde_json::from_value::<SelectionRequest>(request.clone())
         .unwrap()
-    };
-    let (prepared, preflight) = request(false).prepare().unwrap();
+        .prepare()
+        .unwrap();
     let plan = serde_json::to_value(preflight).unwrap();
+    assert!(!plan.to_string().contains("desktop-test-secret"));
+    assert!(!plan.to_string().contains("search-secret"));
     assert_eq!(plan["input_files"], json!(["blocks.mkv"]));
     assert_eq!(
         plan["transfers"][0]["destination"],
@@ -1706,9 +1698,14 @@ fn desktop_preflight_and_cache_only_preserve_legacy_owned_output() {
     fs::remove_file(extra_video).unwrap();
 
     require_success(&invoke(&root, true, false, false));
+    fs::remove_file(config_path).unwrap();
     let counts = (ai.calls(), brave.calls());
     let before = completed_files(&root);
-    let (prepared, preflight) = request(true).prepare().unwrap();
+    request["cache_only"] = json!(true);
+    let (prepared, preflight) = serde_json::from_value::<SelectionRequest>(request)
+        .unwrap()
+        .prepare()
+        .unwrap();
     assert_eq!(
         serde_json::to_value(preflight).unwrap()["transfers"],
         json!([])

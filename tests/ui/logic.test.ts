@@ -1,23 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFrameTime, orderedInferenceLevels, redactCredentials } from "../../src/ui-logic";
-
-describe("legacy model profile", () => {
-  it("preserves the order used for existing cache keys", () => {
-    expect(orderedInferenceLevels(["none", "low", "medium"], ["medium", "none", "low"])).toEqual([
-      "medium",
-      "none",
-      "low",
-    ]);
-  });
-
-  it("retains the imported order after removing and adding levels", () => {
-    expect(orderedInferenceLevels(["none", "low", "high"], ["medium", "low", "none"])).toEqual([
-      "low",
-      "none",
-      "high",
-    ]);
-  });
-});
+import { formatFrameTime, redactCredentials } from "../../src/ui-logic";
 
 describe("result time", () => {
   it("shows the actual frame to millisecond precision", () => {

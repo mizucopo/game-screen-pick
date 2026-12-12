@@ -31,8 +31,8 @@ Context 直接指定は Brave を利用しないので、未確認の Brave 設�
 
 ## 設定
 
-アプリでは「接続設定・詳細設定」で適用契約を入力するか、Brave の契約を記載した TOML を読み込む。
-`[brave]` は任意の section。未知の key、文字列の boolean / 数値、範囲外値を拒否する。
+アプリでは「接続設定・詳細設定」の「Brave 検索設定」で適用契約を入力する。
+Rust ライブラリの TOML では `[brave]` は任意の section。未知の key、文字列の boolean / 数値、範囲外値を拒否する。
 キーは `api_key`、省略時は `GAME_SCREEN_PICK_BRAVE_API_KEY`。Debug、cache identity、診断にはキーを含めない。
 以下は設定名を示す未確認の例であり、そのまま検索を許可する設定ではない。
 
