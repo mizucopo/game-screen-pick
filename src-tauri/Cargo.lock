@@ -1230,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "game-screen-pick"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "anyhow",
  "game-screen-pick-core",
