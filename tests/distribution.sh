@@ -33,7 +33,7 @@ for path in map(Path, ["Cargo.lock", "src-tauri/Cargo.lock", "package-lock.json"
     path.write_bytes(contents)
     locks.append(f"SHA-256 {path.as_posix()}: {hashlib.sha256(contents).hexdigest()}\n")
 for target, binary in {
-    "x86_64-unknown-linux-gnu": Path("game-screen-pick"),
+    "x86_64-pc-windows-msvc": Path("game-screen-pick.exe"),
     "aarch64-pc-windows-msvc": Path("game-screen-pick.exe"),
     "aarch64-apple-darwin": Path("Game Screen Pick.app/Contents/MacOS/game-screen-pick"),
 }.items():
@@ -67,11 +67,25 @@ for target, binary in {
                     name.external_attr = (stat.S_IFLNK | 0o777) << 16
                 archive.writestr(name, contents)
 PY
-for target in x86_64-unknown-linux-gnu aarch64-pc-windows-msvc aarch64-apple-darwin; do
+linux=x86_64-unknown-linux-gnu
+sed "s/aarch64-apple-darwin/$linux/" target/tauri-evidence/aarch64-apple-darwin.txt > target/tauri-evidence/BUILD-INFO.txt
+printf 'appimage fixture' > smoke.AppImage
+"$python" -I scripts/distribution.py "$linux" smoke.AppImage smoke.AppImage
+reject_image() {
+  if "$python" -I scripts/distribution.py "$linux" "$1" "$2" > rejected.log 2>&1; then
+    printf 'Expected rejection of %s / %s on Linux\n' "$1" "$2" >&2
+    exit 1
+  fi
+  grep -F 'Expected the packaged AppImage' rejected.log > /dev/null
+}
+: > empty.AppImage
+reject_image different.AppImage smoke.AppImage
+reject_image old.zip old.zip
+reject_image empty.AppImage empty.AppImage
+for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc aarch64-apple-darwin; do
   case "$target" in
     *-windows-msvc) executable=game-screen-pick.exe ;;
     *-darwin) executable='Game Screen Pick.app/Contents/MacOS/game-screen-pick' ;;
-    *) executable=game-screen-pick ;;
   esac
   cp "target/tauri-evidence/$target.txt" target/tauri-evidence/BUILD-INFO.txt
   "$python" -I scripts/distribution.py "$target" "$executable" "$target-valid.zip"

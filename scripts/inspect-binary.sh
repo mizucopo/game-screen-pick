@@ -37,8 +37,11 @@ case "$target" in
       END {exit bad}'; then
       printf 'Unsupported or unresolved dynamic library\n' >&2; exit 1
     fi
-    if readelf -d "$binary" | grep -Eq '\((RPATH|RUNPATH)\)'; then
-      printf 'Runtime library search path must not be embedded\n' >&2; exit 1
+    # linuxdeploy can set a single package-relative search path for the AppImage.
+    if ! readelf -d "$binary" | awk '
+      /\((RPATH|RUNPATH)\)/ && $NF != "[$ORIGIN/../lib]" {bad=1}
+      END {exit bad}'; then
+      printf 'Unexpected runtime library search path\n' >&2; exit 1
     fi
     readelf --version-info "$binary" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -u \
       | awk -F_ '{split($2,v,"."); if (v[1] > 2 || (v[1] == 2 && (v[2] > 35 || (v[2] == 35 && v[3] > 0)))) bad=1} END {exit bad}'

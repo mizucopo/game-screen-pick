@@ -45,6 +45,15 @@ def verify(target, executable, archive):
         if f"SHA-256 {path}: {file_sha256(ROOT / path)}" not in headers:
             raise ValueError(f"Build lockfile changed after staging: {path}")
 
+    if target == "x86_64-unknown-linux-gnu":
+        # The shared AppImage check already compares every embedded evidence file.
+        # We launch the exact package inspected here, without unpacking a ZIP.
+        if executable != archive or archive.suffix != ".AppImage" or not archive.stat().st_size:
+            raise ValueError("Expected the packaged AppImage as the Linux executable")
+        print(f"Verified distribution from {commit} for {target}")
+        print(f"AppImage SHA-256: {file_sha256(archive)}")
+        return
+
     executable_name = "game-screen-pick" + (".exe" if target.endswith("windows-msvc") else "")
     if executable.name != executable_name:
         raise ValueError("Unexpected executable name in the distribution")
