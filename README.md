@@ -26,16 +26,18 @@ brew update
 brew upgrade --cask mizucopo/tap/game-screen-pick
 ```
 
-### GitHub Releases の ZIP
+### GitHub Releases の配布ファイル
 
-[GitHub Releases](https://github.com/mizucopo/game-screen-pick/releases) から OS と CPU に合う ZIP を選び、空のフォルダに展開します。公開前の確認には PR の GitHub Actions artifact を使います。
+[GitHub Releases](https://github.com/mizucopo/game-screen-pick/releases) から OS と CPU に合うファイルを選びます。ZIP は空のフォルダに展開します。公開前の確認には PR の GitHub Actions artifact を使います。
 
-| OS / CPU                    | ZIP の末尾          | 起動するファイル       |
-| --------------------------- | ------------------- | ---------------------- |
-| Windows x64                 | `windows-x64.zip`   | `game-screen-pick.exe` |
-| Windows ARM64               | `windows-arm64.zip` | `game-screen-pick.exe` |
-| macOS 14 以降 Apple Silicon | `macos-arm64.zip`   | `Game Screen Pick.app` |
-| Linux x86_64                | `linux-x86_64.zip`  | `game-screen-pick`     |
+| OS / CPU                    | 配布ファイルの末尾      | 起動するファイル          |
+| --------------------------- | ----------------------- | ------------------------- |
+| Windows x64                 | `windows-x64.zip`       | `game-screen-pick.exe`    |
+| Windows ARM64               | `windows-arm64.zip`     | `game-screen-pick.exe`    |
+| macOS 14 以降 Apple Silicon | `macos-arm64.zip`       | `Game Screen Pick.app`    |
+| Linux x86_64                | `linux-x86_64.AppImage` | ダウンロードした AppImage |
+
+Linux 用の AppImage は自分が書き込める場所に保存し、実行権限を付けて起動します。Linux と macOS の対応版では、起動時に安定版の更新が見つかると通知します。更新は「更新して再起動」を選択したときにだけ適用されます。フォームへの入力やファイル・フォルダの選択後は、入力内容を失わないように次回起動まで更新の案内を保留します。Windows 版は新しい ZIP を手動で入れ替えてください。
 
 FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は「接続設定・詳細設定」で両方があるフォルダを指定します。Windows は WebView2、Linux は WebKitGTK 4.1 が必要です。FFmpeg の要件は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。対応環境と配布物の検証は [配布と公開](docs/release.md) と [検証状況](docs/verification.md) に記載しています。
 

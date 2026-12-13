@@ -194,6 +194,7 @@
       "objc2-core-foundation": "framework-crates/objc2-core-foundation",
       "objc2-core-graphics": "framework-crates/objc2-core-graphics",
       "objc2-io-surface": "framework-crates/objc2-io-surface",
+      "objc2-osa-kit": "framework-crates/objc2-osa-kit",
       "objc2-quartz-core": "framework-crates/objc2-quartz-core",
       "objc2-uniform-type-identifiers": "framework-crates/objc2-uniform-type-identifiers",
       "objc2-web-kit": "framework-crates/objc2-web-kit"

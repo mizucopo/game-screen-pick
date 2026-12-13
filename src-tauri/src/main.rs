@@ -1,5 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod appimage;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod update_commands;
+pub mod update_policy;
+
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -18,6 +24,7 @@ use game_screen_pick::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WindowEvent, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
+use update_policy::UpdateGate;
 
 #[derive(Clone, Default)]
 struct Desktop {
@@ -84,12 +91,16 @@ fn message(error: impl Into<anyhow::Error>) -> String {
 }
 
 async fn blocking<T: Send + 'static>(
+    guard: impl Send + 'static,
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> CommandResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|_| "バックグラウンド処理が中断されました。".to_owned())?
-        .map_err(message)
+    tauri::async_runtime::spawn_blocking(move || {
+        let _work = guard;
+        work()
+    })
+    .await
+    .map_err(|_| "バックグラウンド処理が中断されました。".to_owned())?
+    .map_err(message)
 }
 
 #[derive(Deserialize)]
@@ -100,8 +111,13 @@ enum PathKind {
 }
 
 #[tauri::command]
-async fn choose_path(window: WebviewWindow, kind: PathKind) -> CommandResult<Option<PathBuf>> {
-    blocking(move || {
+async fn choose_path(
+    gate: State<'_, UpdateGate>,
+    window: WebviewWindow,
+    kind: PathKind,
+) -> CommandResult<Option<PathBuf>> {
+    let guard = gate.begin_work()?;
+    blocking(guard, move || {
         let dialog = window.dialog().file().set_parent(&window);
         let chosen = match kind {
             PathKind::Folder => dialog.blocking_pick_folder(),
@@ -125,9 +141,11 @@ struct Prepared {
 
 #[tauri::command]
 async fn preflight(
+    gate: State<'_, UpdateGate>,
     desktop: State<'_, Desktop>,
     request: SelectionRequest,
 ) -> CommandResult<Prepared> {
+    let guard = gate.begin_work()?;
     let desktop = desktop.inner().clone();
     let id = {
         let mut state = desktop.lock();
@@ -138,7 +156,7 @@ async fn preflight(
         state.prepared = None;
         state.serial
     };
-    blocking(move || {
+    blocking(guard, move || {
         let (selection, preview) = request.prepare()?;
         let mut state = desktop.lock();
         ensure!(
@@ -153,11 +171,13 @@ async fn preflight(
 
 #[tauri::command]
 async fn run_selection(
+    gate: State<'_, UpdateGate>,
     app: AppHandle,
     desktop: State<'_, Desktop>,
     id: u32,
     progress: Channel<Progress>,
 ) -> CommandResult<DesktopResult> {
+    let guard = gate.begin_work()?;
     let desktop = desktop.inner().clone();
     let (job, request) = {
         let mut state = desktop.lock();
@@ -175,7 +195,7 @@ async fn run_selection(
             .expect("prepared request with expected ID");
         (job, request)
     };
-    blocking(move || {
+    blocking(guard, move || {
         finish_job(job, progress, |cancelled, report| {
             request.run(cancelled, report)
         })
@@ -185,14 +205,16 @@ async fn run_selection(
 
 #[tauri::command]
 async fn extract_frames(
+    gate: State<'_, UpdateGate>,
     app: AppHandle,
     desktop: State<'_, Desktop>,
     request: ExtractRequest,
     progress: Channel<Progress>,
 ) -> CommandResult<DesktopResult> {
+    let guard = gate.begin_work()?;
     let desktop = desktop.inner().clone();
     let job = Job::start(desktop.clone(), app, &mut desktop.lock()).map_err(message)?;
-    blocking(move || {
+    blocking(guard, move || {
         finish_job(job, progress, |cancelled, report| {
             request.run(cancelled, report)
         })
@@ -221,17 +243,19 @@ fn cancel_job(desktop: State<'_, Desktop>) {
 
 #[tauri::command]
 async fn load_preview(
+    gate: State<'_, UpdateGate>,
     desktop: State<'_, Desktop>,
     file: String,
     max_edge: u32,
 ) -> CommandResult<String> {
+    let guard = gate.begin_work()?;
     let result = desktop
         .lock()
         .result
         .clone()
         .ok_or("表示できる結果がありません。")?;
     let previews = desktop.previews.clone();
-    blocking(move || {
+    blocking(guard, move || {
         let _permit = previews
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -241,7 +265,8 @@ async fn load_preview(
 }
 
 #[tauri::command]
-fn open_output(desktop: State<'_, Desktop>) -> CommandResult<()> {
+fn open_output(desktop: State<'_, Desktop>, gate: State<'_, UpdateGate>) -> CommandResult<()> {
+    let _work = gate.begin_work()?;
     let output = desktop
         .lock()
         .result
@@ -305,10 +330,22 @@ fn delay_exit(app: &AppHandle) -> bool {
 }
 
 fn main() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(Desktop::default())
         .plugin(tauri_plugin_dialog::init())
+        .manage(UpdateGate::default());
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let app = builder
         .invoke_handler(tauri::generate_handler![
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            update_commands::should_offer_update,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            update_commands::skip_update,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            update_commands::download_update,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            update_commands::install_update,
             choose_path,
             preflight,
             run_selection,

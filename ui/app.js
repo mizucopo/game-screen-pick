@@ -1,4 +1,5 @@
 import { Channel, invoke as invokeTauri, isTauri } from "@tauri-apps/api/core";
+import { startUpdater } from "../src/lib/updater";
 import { formatFrameTime, redactCredentials } from "../src/ui-logic";
 
 const element = (id) => document.getElementById(id);
@@ -23,6 +24,9 @@ const previewEmpty = element("preview-empty");
 
 let currentMode = "selection";
 let busy = false;
+let selectingPath = false;
+let hasSessionInput = false;
+let refreshUpdater;
 let cancelling = false;
 let activeProgress = null;
 let activeResult = null;
@@ -62,6 +66,7 @@ function status(message, kind = "idle", error = "") {
 
 function setBusy(next, canCancel = false) {
   busy = next;
+  refreshUpdater?.();
   for (const button of modeButtons) button.disabled = busy;
   element("selection-fields").disabled = busy;
   element("extraction-fields").disabled = busy;
@@ -129,10 +134,13 @@ function selectMode(mode) {
 
 async function choosePath(button) {
   button.disabled = true;
+  selectingPath = true;
+  refreshUpdater?.();
   if (settingsDialog.open) settingsError(null);
   try {
     const path = await invoke("choose_path", { kind: button.dataset.pick });
     if (!path) return;
+    hasSessionInput = true;
     const field = element(button.dataset.target);
     if ("extractionParent" in button.dataset) {
       const separator = /^(?:[A-Za-z]:|\\\\)/.test(path) ? "\\" : "/";
@@ -148,6 +156,8 @@ async function choosePath(button) {
     else status("フォルダまたはファイルの選択に失敗しました", "error", errorText(error));
   } finally {
     button.disabled = false;
+    selectingPath = false;
+    refreshUpdater?.();
   }
 }
 
@@ -498,6 +508,17 @@ function showResult(result, mode) {
   void displayFrame(frames[0].frame, frames[0].button);
 }
 
+// A restart would discard form entries. Only remember that the session has input.
+for (const form of [selectionForm, extractionForm, settingsForm]) {
+  form.addEventListener(
+    "input",
+    () => {
+      hasSessionInput = true;
+      refreshUpdater?.();
+    },
+    { once: true },
+  );
+}
 for (const button of modeButtons)
   button.addEventListener("click", () => selectMode(button.dataset.mode));
 for (const button of document.querySelectorAll("[data-pick]"))
@@ -535,7 +556,12 @@ updateGameMode();
 if (isTauri())
   void invoke("desktop_ready")
     .then(async (paths) => {
-      if (paths) {
+      if (!paths) {
+        refreshUpdater = startUpdater(
+          () => busy || selectingPath || hasSessionInput || settingsDialog.open,
+        );
+        settingsDialog.addEventListener("close", refreshUpdater);
+      } else {
         try {
           const { verifyDesktop } = await import("./smoke");
           await verifyDesktop(paths, { confirmRun, updateProgress, showResult });

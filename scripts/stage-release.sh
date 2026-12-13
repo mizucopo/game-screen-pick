@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generate product evidence for the common Tauri ZIP builder.
+# Generate product evidence for the common Tauri distribution builder.
 set -eu
 cd "$(dirname "$0")/.."
 target=$1

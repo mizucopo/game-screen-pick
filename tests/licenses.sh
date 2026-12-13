@@ -178,6 +178,21 @@ class LicenseContracts(unittest.TestCase):
                         self.vcs = copy.deepcopy(saved)
                     self.write_vcs()
 
+    def test_updater_osa_kit_uses_the_verified_objc2_notice(self):
+        self.package.update(
+            name="objc2-osa-kit", version="0.3.2",
+            license="Zlib OR Apache-2.0 OR MIT", repository="https://github.com/madsmtm/objc2",
+        )
+        self.vcs = {
+            "git": {"sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"},
+            "path_in_vcs": "framework-crates/objc2-osa-kit",
+        }
+        self.write_vcs()
+        self.assertIn((self.supplements / "objc2-upstream.txt").read_bytes(), self.notices())
+        self.vcs["path_in_vcs"] = "framework-crates/objc2-app-kit"
+        self.write_vcs()
+        self.assert_rejected("Invalid license supplement provenance")
+
     def test_supplement_table_and_bytes(self):
         entries = copy.deepcopy(self.original)
         entries.append(copy.deepcopy(entries[1]))

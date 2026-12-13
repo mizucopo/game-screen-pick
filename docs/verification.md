@@ -30,7 +30,7 @@ FFmpeg、FFprobe、jq、配布検証用の Python 3.11 以降を用意する。C
 | 台本の時間分散 guard                                     | ソース checkout の `tests/fixtures/README.md` の固定 tuple を `fixture_contract.jq` が検査。candidate・eventの同時時刻縮小、source交換、context変更、ID取り違えの負例を拒否する。                                                                                                                                              |
 
 合成素材だけを手元へ保存するには、空の検証用 directory を指定する。
-配布 ZIP を検証する場合は、`BUILD-INFO.txt` に記録されたソース commit をチェックアウトする。
+配布物を検証する場合は、`BUILD-INFO.txt` に記録されたソース commit をチェックアウトする。
 
 ```sh
 GSP_QA_DIR=/absolute/path/to/empty-synthetic-qa sh tests/check.sh
@@ -43,12 +43,12 @@ GSP_QA_DIR=/absolute/path/to/empty-synthetic-qa sh tests/check.sh
 
 ## GUI と配布の検証
 
-PR のネイティブ検証とリリースには共通の Tauri 配布構成を使う。macOS Apple Silicon、Windows x64／ARM64、Linux x86_64 の各ネイティブ runner が ZIP と SHA-256 を生成して検証する。[repo-template #285](https://github.com/mizucopo/repo-template/pull/285)
+PR のネイティブ検証とリリースには共通の Tauri 配布構成を使う。macOS Apple Silicon、Windows x64／ARM64、Linux x86_64 の各ネイティブ runner が配布物と SHA-256 を生成して検証する。[repo-template #285](https://github.com/mizucopo/repo-template/pull/285)
 
 製品フック `scripts/native-pr-hook.sh` が FFmpeg／FFprobe の準備、ライセンスの確認、`sh tests/check.sh`、Windows ARM64 の中断回帰の反復を行う。
-共通ワークフローが ZIP を展開し、対象、展開した実行ファイル、元の ZIP を `tests/gui-smoke.sh` に渡す。
+共通ワークフローが `tests/gui-smoke.sh` に対象、起動するファイル、配布物を渡す。Linux では AppImage 内の ELF を検査して AppImage 自体を起動する。Windows と macOS では ZIP を展開し、中の実行ファイルを検査して起動する。
 製品スモークが `BUILD-INFO.txt` のソースと対象、同梱ライセンス、実行ファイルのアーキテクチャ・依存を検査する。
-ZIP と実行ファイルの SHA-256 を記録し、各 runner で展開したアプリを起動し、WebView から読み取り専用の事前確認、時刻指定の抽出、プレビューを実行する。抽出した PNG の名前、寸法、動画内の時刻を照合する。[配布と公開](release.md)
+配布物の SHA-256 を記録し、各 runner でアプリを起動し、WebView から読み取り専用の事前確認、時刻指定の抽出、プレビューを実行する。抽出した PNG の名前、寸法、動画内の時刻を照合する。[配布と公開](release.md)
 
 開発環境には OS に応じて Xcode Command Line Tools、MSVC と WebView2、または WebKitGTK 4.1 などを用意する。[Tauri の開発環境](https://v2.tauri.app/start/prerequisites/)
 リポジトリのルートから開発版の画面を起動できる。
