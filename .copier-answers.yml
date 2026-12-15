@@ -3,7 +3,7 @@ _src_path: git@github.com:mizucopo/repo-template.git
 author_email: mizu.copo@gmail.com
 author_name: みず
 homebrew_tap_repository: mizucopo/homebrew-tap
-node_version: '24'
+node_version: '26'
 project_description: ゲーム録画からブログ用画像・一覧画像・選定根拠を作るデスクトップアプリ
 project_name: game-screen-pick
 project_version: 2.0.4
