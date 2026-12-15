@@ -523,6 +523,14 @@ dialog form {
 .dialog-footer .primary {
   min-width: 6rem;
 }
+#settings-dialog .dialog-footer {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+#app-version {
+  white-space: nowrap;
+}
 .dialog-header h2 {
   font-size: 1.2rem;
 }

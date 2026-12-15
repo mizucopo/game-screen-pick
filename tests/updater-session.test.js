@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const { check, invoke } = vi.hoisted(() => ({ check: vi.fn(), invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "3.4.5-rc.1" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => true }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check }));
 
@@ -35,6 +36,14 @@ async function finishUpdateCheck() {
   );
   return document.querySelector("#tauri-updater-title");
 }
+
+it("shows the running version in settings before and after the update check returns", async () => {
+  document.querySelector("[data-settings]").click();
+  const footer = document.querySelector("#settings-dialog .dialog-footer");
+  expect(footer.textContent).toContain("バージョン 3.4.5-rc.1");
+  expect(await finishUpdateCheck()).toBeNull();
+  expect(footer.textContent).toContain("バージョン 3.4.5-rc.1");
+});
 
 it.each(["game-context", "input-video", "model"])(
   "keeps edits to %s when a startup update arrives late",
