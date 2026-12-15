@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 function luminance(color) {
@@ -27,6 +28,13 @@ export async function verifyDesktop(paths, { confirmRun, updateProgress, showRes
   checkSurface("#preview", "#preview-placeholder", false);
   document.querySelector("[data-settings]").click();
   checkSurface("#settings-dialog:modal", "#api-key-help");
+  const version = document.querySelector("#settings-dialog #app-version");
+  if (
+    !version.getClientRects().length ||
+    version.textContent !== `バージョン ${await getVersion()}`
+  ) {
+    throw new Error("Settings did not display the running application version");
+  }
   document.querySelector("#settings-dialog").close();
 
   const plan = await invoke("preflight", {

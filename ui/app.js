@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke as invokeTauri, isTauri } from "@tauri-apps/api/core";
 import { startUpdater } from "../src/lib/updater";
 import { formatFrameTime, redactCredentials } from "../src/ui-logic";
@@ -189,6 +190,14 @@ function updateBraveFields() {
 function settingsError(error) {
   element("settings-error").textContent = error ? errorText(error) : "";
   element("settings-error").hidden = !error;
+}
+
+async function showAppVersion() {
+  const version = await getVersion().catch(() => null);
+  if (!version) return;
+  const label = element("app-version");
+  label.textContent = `バージョン ${version}`;
+  label.hidden = false;
 }
 
 function connectionChanged() {
@@ -553,7 +562,8 @@ openOutputButton.addEventListener("click", async () => {
   }
 });
 updateGameMode();
-if (isTauri())
+if (isTauri()) {
+  const versionReady = showAppVersion();
   void invoke("desktop_ready")
     .then(async (paths) => {
       if (!paths) {
@@ -564,6 +574,7 @@ if (isTauri())
       } else {
         try {
           const { verifyDesktop } = await import("./smoke");
+          await versionReady;
           await verifyDesktop(paths, { confirmRun, updateProgress, showResult });
           await invoke("finish_desktop_smoke", { success: true });
         } catch {
@@ -572,3 +583,4 @@ if (isTauri())
       }
     })
     .catch((error) => status("アプリの初期化確認に失敗しました", "error", errorText(error)));
+}
