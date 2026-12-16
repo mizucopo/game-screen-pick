@@ -455,10 +455,13 @@ impl ExtractRequest {
 
 pub use crate::media::gpu::Availability as GpuAvailability;
 
-pub fn probe_gpu_assistance(directory: Option<&Path>) -> Result<GpuAvailability> {
+pub fn probe_gpu_assistance(
+    directory: Option<&Path>,
+    cancelled: &AtomicBool,
+) -> Result<GpuAvailability> {
     let tools = media_tools(directory)?;
     ensure!(tools.ffmpeg.is_absolute(), "FFmpeg が見つかりません。");
-    crate::media::gpu::detect(&tools)
+    crate::media::gpu::detect(&tools, cancelled)
 }
 
 fn media_tools(directory: Option<&Path>) -> Result<MediaTools> {

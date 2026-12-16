@@ -37,8 +37,44 @@ struct DesktopState {
     serial: u32,
     prepared: Option<(u32, PreparedSelection)>,
     active: Option<Arc<AtomicBool>>,
+    probes: Vec<Arc<AtomicBool>>,
     result: Option<Arc<DesktopResult>>,
     closing: bool,
+}
+
+impl DesktopState {
+    // A probe must not occupy the foreground job slot. Superseded probes
+    // still own processes and workspaces until their workers return.
+    fn start_probe(&mut self) -> Result<Arc<AtomicBool>> {
+        ensure!(!self.closing, "終了処理中です。");
+        for previous in &self.probes {
+            previous.store(true, Ordering::Relaxed);
+        }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.probes.push(cancelled.clone());
+        Ok(cancelled)
+    }
+
+    fn request_exit(&mut self) -> bool {
+        self.closing = true;
+        for cancelled in self.active.iter().chain(&self.probes) {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+        self.active.is_some() || !self.probes.is_empty()
+    }
+
+    fn finish(&mut self, cancelled: &Arc<AtomicBool>) -> bool {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|active| Arc::ptr_eq(active, cancelled))
+        {
+            self.active = None;
+        } else {
+            self.probes.retain(|probe| !Arc::ptr_eq(probe, cancelled));
+        }
+        self.closing && self.active.is_none() && self.probes.is_empty()
+    }
 }
 
 impl Desktop {
@@ -73,11 +109,7 @@ impl Job {
 
 impl Drop for Job {
     fn drop(&mut self) {
-        let close = {
-            let mut state = self.desktop.lock();
-            state.active = None;
-            state.closing
-        };
+        let close = self.desktop.lock().finish(&self.cancelled);
         if close {
             self.app.exit(0);
         }
@@ -142,11 +174,19 @@ struct Prepared {
 #[tauri::command]
 async fn probe_gpu_assistance(
     gate: State<'_, UpdateGate>,
+    app: AppHandle,
+    desktop: State<'_, Desktop>,
     ffmpeg_directory: Option<PathBuf>,
 ) -> CommandResult<game_screen_pick::desktop::GpuAvailability> {
     let guard = gate.begin_work()?;
-    blocking(guard, move || {
-        game_screen_pick::desktop::probe_gpu_assistance(ffmpeg_directory.as_deref())
+    let cancelled = desktop.lock().start_probe().map_err(message)?;
+    let job = Job {
+        desktop: desktop.inner().clone(),
+        app,
+        cancelled: cancelled.clone(),
+    };
+    blocking((guard, job), move || {
+        game_screen_pick::desktop::probe_gpu_assistance(ffmpeg_directory.as_deref(), &cancelled)
     })
     .await
 }
@@ -330,15 +370,7 @@ fn finish_desktop_smoke(app: AppHandle, success: bool) -> CommandResult<()> {
 }
 
 fn delay_exit(app: &AppHandle) -> bool {
-    let desktop = app.state::<Desktop>();
-    let mut state = desktop.lock();
-    if let Some(cancelled) = state.active.clone() {
-        state.closing = true;
-        cancelled.store(true, Ordering::Relaxed);
-        true
-    } else {
-        false
-    }
+    app.state::<Desktop>().lock().request_exit()
 }
 
 fn main() {
@@ -379,4 +411,42 @@ fn main() {
         } if delay_exit(app) => api.prevent_close(),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shutdown_waits_for_a_probe_and_any_concurrent_selection_in_either_order() {
+        let mut state = DesktopState::default();
+        let probe = state.start_probe().unwrap();
+        assert!(state.request_exit());
+        assert!(probe.load(Ordering::Relaxed));
+        assert!(state.start_probe().is_err());
+        assert!(state.finish(&probe));
+        assert!(!state.request_exit());
+
+        for job_first in [false, true] {
+            let mut state = DesktopState::default();
+            let old = state.start_probe().unwrap();
+            let probe = state.start_probe().unwrap();
+            assert!(old.load(Ordering::Relaxed));
+            assert!(!probe.load(Ordering::Relaxed));
+            assert!(state.active.is_none());
+            let job = Arc::new(AtomicBool::new(false));
+            state.active = Some(job.clone());
+            assert!(state.request_exit());
+            assert!(probe.load(Ordering::Relaxed));
+            assert!(job.load(Ordering::Relaxed));
+            assert!(!state.finish(&old));
+            let (first, last) = if job_first {
+                (job, probe)
+            } else {
+                (probe, job)
+            };
+            assert!(!state.finish(&first));
+            assert!(state.finish(&last));
+        }
+    }
 }

@@ -58,11 +58,11 @@ pub struct Availability {
 /// Exercise decode, mandatory hardware download and RGB PNG encoding. A list
 /// of compiled-in backends doesn't imply a working driver. No user media or
 /// selection cache is accessed here.
-pub(crate) fn detect(tools: &MediaTools) -> Result<Availability> {
+pub(crate) fn detect(tools: &MediaTools, cancelled: &AtomicBool) -> Result<Availability> {
+    check_cancelled(cancelled)?;
     let workspace = tempfile::tempdir()?;
     let source = workspace.path().join("probe.mp4");
     fs::write(&source, include_bytes!("../../assets/gpu-probe.mp4"))?;
-    let cancelled = AtomicBool::new(false);
     let video = Video {
         source,
         stream_index: 0,
@@ -79,16 +79,10 @@ pub(crate) fn detect(tools: &MediaTools) -> Result<Availability> {
             .collect(),
     };
     let frames = video.frames.iter().collect::<Vec<_>>();
-    let reference = decode(tools, &video, &frames, None, &cancelled, CHECK_LIMIT)?;
+    let reference = decode(tools, &video, &frames, None, cancelled, CHECK_LIMIT)?;
     for &device in accelerators() {
-        if let Ok(images) = decode(
-            tools,
-            &video,
-            &frames,
-            Some(device),
-            &cancelled,
-            CHECK_LIMIT,
-        ) && images == reference
+        if let Ok(images) = decode(tools, &video, &frames, Some(device), cancelled, CHECK_LIMIT)
+            && images == reference
         {
             return Ok(Availability {
                 available: true,
@@ -96,6 +90,7 @@ pub(crate) fn detect(tools: &MediaTools) -> Result<Availability> {
             });
         }
     }
+    check_cancelled(cancelled)?;
     Ok(Availability {
         available: false,
         reason: "FFmpeg で GPU 抽出を確認できませんでした。",

@@ -6,7 +6,7 @@ fn compare_extraction() -> Result<()> {
     let source = PathBuf::from(std::env::var_os("GSP_GPU_VIDEO").context("set GSP_GPU_VIDEO")?);
     let tools = MediaTools::default();
     let cancelled = AtomicBool::new(false);
-    let probe = detect(&tools)?;
+    let probe = detect(&tools, &cancelled)?;
     println!("available={} {}", probe.available, probe.reason);
     let video = tools.probe(&source, &cancelled)?;
     let requests = (0..BATCH)
@@ -60,7 +60,13 @@ fn fixture() -> PathBuf {
 #[test]
 fn probe_exercises_real_png_encoding_even_without_a_device() -> Result<()> {
     let tools = MediaTools::default();
-    let status = detect(&tools)?;
+    assert!(
+        detect(&tools, &AtomicBool::new(true))
+            .err()
+            .unwrap()
+            .is::<Interrupted>()
+    );
+    let status = detect(&tools, &AtomicBool::new(false))?;
     assert!(!status.reason.is_empty());
     let video = tools.probe(&fixture(), &AtomicBool::new(false))?;
     assert!(!supported(&tools, &video, &AtomicBool::new(false))?);
