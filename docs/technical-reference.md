@@ -36,7 +36,7 @@ FFmpeg と FFprobe は同じビルドから用意してください。Ubuntu 22.
 
 GUI 版では、対応する推論レベルを画面の順序（`none`、`low`、`medium`、`high`）で扱います。Brave 検索の待ち時間は最大 30 秒、応答サイズの上限は 1 MiB です。旧設定と推論レベルの並び順や検索時の上限が異なると、同じ録画でも再処理が必要になる場合があります。外部通信を避けて再利用できるか確認するには「キャッシュのみで実行する」を選んでください。
 
-[mizucopo/homebrew-tap の旧 CLI Formula](https://github.com/mizucopo/homebrew-tap/blob/main/Formula/game-screen-pick.rb) は GUI 版と併用できます。CLI が不要になったら `brew uninstall --formula mizucopo/tap/game-screen-pick` で旧 CLI をアンインストールできます。録画、設定、成果物、キャッシュは利用者のフォルダに保持してください。
+現在、`mizucopo/tap` で配布している Game Screen Pick は GUI 版（Cask）のみです。[旧 Formula](https://github.com/mizucopo/homebrew-tap/blob/9abbcbe7a25562958e4d1a9490b667e26389b3f6/Formula/game-screen-pick.rb) でインストールした CLI は、GUI 版と併用できます。旧 CLI が不要になったら、`brew uninstall --formula game-screen-pick` で GUI 版を残したまま旧 CLI を削除できます。録画、設定、成果物、キャッシュは利用者のフォルダに保持してください。
 
 ## 設定
 
