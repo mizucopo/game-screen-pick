@@ -196,6 +196,7 @@
             <h1 id="results-heading">選定結果</h1>
             <span id="result-count" hidden></span>
           </div>
+          <p class="help" id="gpu-status" hidden></p>
           <ul class="thumbnails" id="thumbnails" aria-label="結果のサムネイル" hidden></ul>
         </div>
         <footer class="result-footer">
@@ -583,6 +584,23 @@
               >
                 選択…
               </button>
+            </div>
+            <label class="gpu-toggle"
+              >GPU支援を使う<input
+                type="checkbox"
+                role="switch"
+                id="gpu-assistance"
+                aria-describedby="gpu-state gpu-help"
+                disabled
+            /></label>
+            <div class="gpu-options">
+              <div>
+                <p id="gpu-state" role="status">確認中は CPU を使います。</p>
+                <p class="help" id="gpu-help">
+                  候補画像をまとめて抽出するときに使います。AI の処理には影響しません。
+                </p>
+              </div>
+              <button type="button" id="reset-gpu" disabled>初期値に戻す</button>
             </div>
             <details>
               <summary>解析の調整</summary>

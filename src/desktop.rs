@@ -45,6 +45,8 @@ pub struct SelectionRequest {
     game_mode: GameMode,
     game_text: String,
     cache_only: bool,
+    #[serde(default)]
+    gpu_assistance: bool,
     ffmpeg_directory: Option<PathBuf>,
     samples_per_video: Option<usize>,
     context_delta_seconds: Option<f64>,
@@ -75,6 +77,7 @@ pub struct PreparedSelection {
     game: GameInput,
     count: usize,
     cache_only: bool,
+    gpu_assistance: bool,
     tools: MediaTools,
 }
 
@@ -191,6 +194,7 @@ impl SelectionRequest {
                 game,
                 count: self.count,
                 cache_only: self.cache_only,
+                gpu_assistance: self.gpu_assistance,
                 tools,
             },
             Preflight {
@@ -242,6 +246,7 @@ impl PreparedSelection {
         progress(Stage::Preparing.into());
         let mut session =
             Session::prepare_with_expected_inputs(&self.paths, Some(&self.inputs), cancelled)?;
+        session.candidate_decoder.enabled = self.gpu_assistance;
         let completion = workflow::run_with_progress(
             &mut session,
             &self.config,
@@ -266,6 +271,11 @@ impl PreparedSelection {
                     "{error:#}\n起動したランタイムも停止できませんでした。{cleanup:#}"
                 ));
             }
+        };
+        let gpu_status = if outcome.warm {
+            "候補画像の抽出なし（完了結果を再利用）".to_owned()
+        } else {
+            session.candidate_decoder.status()
         };
         let report: SelectionReport =
             serde_json::from_value(outcome.report).context("cannot read selection results")?;
@@ -292,6 +302,7 @@ impl PreparedSelection {
         progress(Stage::Complete.into());
         Ok(DesktopResult {
             output_directory: self.paths.output_directory,
+            gpu_status: Some(gpu_status),
             frames,
         })
     }
@@ -335,6 +346,8 @@ struct PublishedFrame {
 pub struct DesktopResult {
     pub output_directory: PathBuf,
     frames: Vec<ResultFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gpu_status: Option<String>,
 }
 
 impl DesktopResult {
@@ -434,9 +447,18 @@ impl ExtractRequest {
         progress(Stage::Complete.into());
         Ok(DesktopResult {
             output_directory,
+            gpu_status: None,
             frames,
         })
     }
+}
+
+pub use crate::media::gpu::Availability as GpuAvailability;
+
+pub fn probe_gpu_assistance(directory: Option<&Path>) -> Result<GpuAvailability> {
+    let tools = media_tools(directory)?;
+    ensure!(tools.ffmpeg.is_absolute(), "FFmpeg が見つかりません。");
+    crate::media::gpu::detect(&tools)
 }
 
 fn media_tools(directory: Option<&Path>) -> Result<MediaTools> {

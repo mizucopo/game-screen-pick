@@ -140,6 +140,18 @@ struct Prepared {
 }
 
 #[tauri::command]
+async fn probe_gpu_assistance(
+    gate: State<'_, UpdateGate>,
+    ffmpeg_directory: Option<PathBuf>,
+) -> CommandResult<game_screen_pick::desktop::GpuAvailability> {
+    let guard = gate.begin_work()?;
+    blocking(guard, move || {
+        game_screen_pick::desktop::probe_gpu_assistance(ffmpeg_directory.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn preflight(
     gate: State<'_, UpdateGate>,
     desktop: State<'_, Desktop>,
@@ -347,6 +359,7 @@ fn main() {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             update_commands::install_update,
             choose_path,
+            probe_gpu_assistance,
             preflight,
             run_selection,
             extract_frames,

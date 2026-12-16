@@ -558,8 +558,50 @@ dialog form {
 .protocol-fields > * + * {
   margin-top: 0.5rem;
 }
-.settings-section > label:not(.check) {
+.settings-section > label:not(.check, .gpu-toggle) {
   display: block;
+}
+.gpu-toggle,
+.gpu-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.gpu-toggle {
+  font-weight: 700;
+  padding-top: 0.5rem;
+}
+.gpu-toggle input {
+  appearance: none;
+  width: 2.8rem;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0.16rem;
+  border: none;
+  border-radius: 2rem;
+  background: var(--control-border);
+}
+.gpu-toggle input::before {
+  content: "";
+  display: block;
+  width: 1.18rem;
+  height: 1.18rem;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.gpu-toggle input:checked {
+  background: var(--accent);
+}
+.gpu-toggle input:checked::before {
+  margin-left: auto;
+}
+.gpu-toggle:has(input:checked) + .gpu-options #gpu-state {
+  color: var(--accent);
+}
+.gpu-options button {
+  flex: none;
+  font-size: 0.88rem;
 }
 .settings-section > select {
   width: 100%;

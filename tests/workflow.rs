@@ -1746,3 +1746,51 @@ fn desktop_preflight_and_cache_only_preserve_legacy_owned_output() {
     .unwrap();
     assert!(result.preview(file, 300).is_err());
 }
+
+#[test]
+fn desktop_gpu_fallback_preserves_selection_and_cpu_cache() {
+    use game_screen_pick::desktop::SelectionRequest;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let ai = ai();
+    setup(&root, &ai, &brave(), "sampled_frames", false);
+    let config: Value =
+        toml::from_str(&fs::read_to_string(root.join("config.toml")).unwrap()).unwrap();
+    let select = |gpu: bool, output: &str, cache_only: bool| {
+        let mut request = json!({
+            "input_directory":root.join("input"),"output_directory":root.join(output),
+            "count":2,"method":"sampled_frames","game_mode":"context","game_text":"Example Game",
+            "cache_only":cache_only,"gpu_assistance":gpu,"connection":config["ai"]
+        });
+        request["connection"]["api_key"] = json!("desktop-test-secret");
+        let (plan, _) = serde_json::from_value::<SelectionRequest>(request)
+            .unwrap()
+            .prepare()
+            .unwrap();
+        let result = plan.run(&AtomicBool::new(false), &|_| {}).unwrap();
+        serde_json::to_value(result).unwrap()
+    };
+    let cpu = select(false, "cpu", false);
+    let calls = ai.calls();
+    assert!(calls > 0);
+    // FFV1/YUV444 is deliberately ineligible. Reusing the assessment
+    // checkpoints in a fresh output must work without a second inference.
+    let fallback = select(true, "fallback", true);
+    assert!(fallback["gpu_status"].as_str().unwrap().contains("非対応"));
+    assert_eq!(fallback["frames"], cpu["frames"]);
+    let report = |output: &str| {
+        serde_json::from_slice::<Value>(&fs::read(root.join(output).join("report.json")).unwrap())
+            .unwrap()
+    };
+    assert_eq!(report("cpu")["selected"], report("fallback")["selected"]);
+    assert!(
+        report("fallback")["notes"]
+            .as_array()
+            .unwrap()
+            .contains(&fallback["gpu_status"])
+    );
+    let warm = select(true, "cpu", true);
+    assert!(warm["gpu_status"].as_str().unwrap().contains("再利用"));
+    assert_eq!(warm["frames"], cpu["frames"]);
+    assert_eq!(calls, ai.calls());
+}

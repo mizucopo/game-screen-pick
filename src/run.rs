@@ -137,6 +137,7 @@ pub struct SemanticPlan {
 
 /// Holds both locks across preflight, callbacks, checkpoints and publication.
 pub struct Session {
+    pub(crate) candidate_decoder: crate::media::gpu::CandidateDecoder,
     input_directory: PathBuf,
     inputs: Vec<PathBuf>,
     identities: Option<Vec<InputIdentity>>,
@@ -368,6 +369,7 @@ impl Session {
             output,
             report_bytes_read: 0,
             assessment_bytes_read: 0,
+            candidate_decoder: Default::default(),
             prepared_at,
             probe_calls: 0,
             assessment_calls: 0,
@@ -485,12 +487,14 @@ impl Session {
             .collect::<Result<BTreeMap<_, _>>>()?;
         progress(Stage::CandidateFrames.into());
         let mut pipeline_seconds = StageSeconds::default();
+        let mut decoder = std::mem::take(&mut self.candidate_decoder);
         let artifacts = pipeline::run_measured(
             tools,
             &videos,
             options,
             cancelled,
             &mut pipeline_seconds,
+            &mut decoder,
             |batch| {
                 progress(Progress {
                     stage: match batch.phase {
@@ -542,6 +546,7 @@ impl Session {
                 Ok(result)
             },
         );
+        self.candidate_decoder = decoder;
         self.stage_seconds.extraction += pipeline_seconds.extraction;
         self.stage_seconds.machine_quality += pipeline_seconds.machine_quality;
         let artifacts = artifacts?;
