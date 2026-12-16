@@ -1,4 +1,6 @@
 //! Input discovery and owned, full-resolution FFmpeg intermediates.
+pub(crate) mod gpu;
+
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -66,6 +68,21 @@ pub struct FrameArtifact {
 }
 
 impl FrameArtifact {
+    fn new(video: &Video, requested_seconds: f64, frame: &FrameTime) -> Result<Self> {
+        let directory = Builder::new()
+            .prefix("game-screen-pick-frame-")
+            .tempdir()
+            .context("cannot create private frame workspace")?;
+        Ok(Self {
+            directory,
+            source: video.source.clone(),
+            requested_seconds,
+            actual_seconds: frame.seconds,
+            width: video.width,
+            height: video.height,
+        })
+    }
+
     pub fn path(&self) -> PathBuf {
         self.directory.path().join("frame.png")
     }
@@ -300,11 +317,8 @@ impl MediaTools {
         );
         let frame = frame_at(video, requested_seconds)?;
         check_cancelled(cancelled)?;
-        let directory = Builder::new()
-            .prefix("game-screen-pick-frame-")
-            .tempdir()
-            .context("cannot create private frame workspace")?;
-        let path = directory.path().join("frame.png");
+        let artifact = FrameArtifact::new(video, requested_seconds, frame)?;
+        let path = artifact.path();
         let mut command = self.decoder(video);
         command.args([
             "-vf",
@@ -340,14 +354,7 @@ impl MediaTools {
             (width, height) == (video.width, video.height),
             "extracted frame dimensions differ from the probed display dimensions; changing-resolution media is unsupported"
         );
-        Ok(FrameArtifact {
-            directory,
-            source: video.source.clone(),
-            requested_seconds,
-            actual_seconds: frame.seconds,
-            width: video.width,
-            height: video.height,
-        })
+        Ok(artifact)
     }
 
     /// Before / center / after frames, with boundary requests clipped to the video.
@@ -558,13 +565,30 @@ fn bounded_reader(mut reader: impl Read, limit: usize) -> Result<Vec<u8>> {
     }
 }
 
-fn run(
+fn run(command: Command, cancelled: &AtomicBool, limit: usize, operation: &str) -> Result<Vec<u8>> {
+    capture(command, cancelled, limit, operation, Duration::MAX).map(|(stdout, _)| stdout)
+}
+
+#[derive(Debug)]
+struct TimedOut;
+
+impl std::fmt::Display for TimedOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("media check timed out")
+    }
+}
+
+impl std::error::Error for TimedOut {}
+
+fn capture(
     mut command: Command,
     cancelled: &AtomicBool,
     limit: usize,
     operation: &str,
-) -> Result<Vec<u8>> {
+    timeout: Duration,
+) -> Result<(Vec<u8>, Vec<u8>)> {
     check_cancelled(cancelled)?;
+    let started = std::time::Instant::now();
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -589,6 +613,9 @@ fn run(
         let mut status = None;
         loop {
             check_cancelled(cancelled)?;
+            if started.elapsed() >= timeout {
+                return Err(TimedOut.into());
+            }
             while let Ok((is_stdout, bytes)) = receiver.try_recv() {
                 let bytes = bytes.with_context(|| operation.to_owned())?;
                 if is_stdout {
@@ -614,7 +641,10 @@ fn run(
                         "{operation} failed ({status}); inspect the video and FFmpeg installation (child diagnostics are withheld to protect secrets)"
                     );
                 }
-                return stdout.context("media command stdout unavailable");
+                return Ok((
+                    stdout.context("media command stdout unavailable")?,
+                    stderr.context("media command stderr unavailable")?,
+                ));
             }
             thread::sleep(Duration::from_millis(10));
         }

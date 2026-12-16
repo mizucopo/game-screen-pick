@@ -13,6 +13,7 @@ use tempfile::TempDir;
 use crate::contact_sheet::{
     ContextImage, SheetEntry, render_candidate_sheets, render_selected_sheet,
 };
+use crate::media::gpu::{self, CandidateDecoder};
 use crate::media::{FrameArtifact, Interrupted, MediaTools, Video};
 use crate::metrics::{StageSeconds, timed};
 use crate::quality::{
@@ -201,6 +202,7 @@ pub fn run(
         options,
         cancelled,
         &mut StageSeconds::default(),
+        &mut CandidateDecoder::default(),
         assessor,
     )
 }
@@ -212,6 +214,7 @@ pub(crate) fn run_measured(
     options: &PipelineOptions,
     cancelled: &AtomicBool,
     metrics: &mut StageSeconds,
+    decoder: &mut CandidateDecoder,
     mut assessor: impl FnMut(&AssessmentBatch<'_>) -> Result<Vec<Assessment>>,
 ) -> Result<Artifacts> {
     check_cancelled(cancelled)?;
@@ -265,13 +268,26 @@ pub(crate) fn run_measured(
         exclusions: BTreeMap::new(),
         notes: Vec::new(),
     };
+    // Bound the number of prefetched PNGs across interleaved videos.
+    let window = gpu::BATCH.min((4 * gpu::BATCH / videos.len()).max(1));
+    let mut queued = Vec::from_iter((0..videos.len()).map(|_| Vec::new().into_iter()));
     // Interleave sources, so a long first input cannot consume the entire budget.
     for ordinal in 0..plans.positions.iter().map(Vec::len).max().unwrap_or(0) {
         for (source, plan) in plans.positions.iter().enumerate() {
             if let Some(seconds) = plan.get(ordinal) {
-                work.produce(source, *seconds, &mut assessor)?;
+                if decoder.enabled && ordinal % window == 0 {
+                    let requests = &plan[ordinal..(ordinal + window).min(plan.len())];
+                    queued[source] = timed(&mut work.metrics.extraction, || {
+                        decoder.prefetch(tools, &videos[source], requests, cancelled)
+                    })?
+                    .into_iter();
+                }
+                work.produce(source, *seconds, queued[source].next(), &mut assessor)?;
             }
         }
+    }
+    if decoder.enabled {
+        work.notes.push(decoder.status());
     }
     loop {
         work.assess_primary(&mut assessor)?;
@@ -581,16 +597,22 @@ impl Work<'_> {
         &mut self,
         source: usize,
         seconds: f64,
+        prefetched: Option<FrameArtifact>,
         assessor: &mut impl FnMut(&AssessmentBatch<'_>) -> Result<Vec<Assessment>>,
     ) -> Result<bool> {
-        let progress = self.extract(source, seconds)?;
+        let progress = self.extract(source, seconds, prefetched)?;
         if self.candidates.len() - self.primary.len() == ASSESSMENT_BATCH {
             self.assess_primary(assessor)?;
         }
         Ok(progress)
     }
 
-    fn extract(&mut self, source: usize, seconds: f64) -> Result<bool> {
+    fn extract(
+        &mut self,
+        source: usize,
+        seconds: f64,
+        prefetched: Option<FrameArtifact>,
+    ) -> Result<bool> {
         check_cancelled(self.cancelled)?;
         if self.attempts == MAX_CANDIDATES {
             return Ok(false);
@@ -601,9 +623,12 @@ impl Work<'_> {
             return Ok(false);
         }
         self.attempts += 1;
-        let artifact = timed(&mut self.metrics.extraction, || {
-            self.tools.extract(video, seconds, self.cancelled)
-        })?;
+        let artifact = match prefetched {
+            Some(artifact) => artifact,
+            None => timed(&mut self.metrics.extraction, || {
+                self.tools.extract(video, seconds, self.cancelled)
+            })?,
+        };
         let id = format!(
             "V{:04}-F{:08}",
             source + 1,
@@ -815,7 +840,12 @@ impl Work<'_> {
                 self.cancelled,
             )?;
             let progress = if let Some(frame) = frame {
-                self.produce(source, self.videos[source].frames[frame].seconds, assessor)?
+                self.produce(
+                    source,
+                    self.videos[source].frames[frame].seconds,
+                    None,
+                    assessor,
+                )?
             } else {
                 false
             };

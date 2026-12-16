@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke as invokeTauri, isTauri } from "@tauri-apps/api/core";
+import { initGpuAssistance } from "../src/lib/gpu-assistance";
 import { startUpdater } from "../src/lib/updater";
 import { formatFrameTime, redactCredentials } from "../src/ui-logic";
 
@@ -151,6 +152,7 @@ async function choosePath(button) {
       field.setSelectionRange(parent.length, field.value.length);
     } else {
       field.value = path;
+      if (field.id === "ffmpeg-directory") field.dispatchEvent(new Event("input"));
     }
   } catch (error) {
     if (settingsDialog.open) settingsError(error);
@@ -261,6 +263,7 @@ function selectionRequest() {
     game_mode: gameMode,
     game_text: value(gameMode === "context" ? "game-context" : "game-title"),
     cache_only: checked("cache-only"),
+    gpu_assistance: checked("gpu-assistance"),
     ffmpeg_directory: optional("ffmpeg-directory"),
     samples_per_video: optionalNumber("samples-per-video"),
     context_delta_seconds: optionalNumber("context-delta-seconds"),
@@ -473,6 +476,9 @@ function showResult(result, mode) {
   element("preview-reason-label").textContent = info.reason;
   element("result-count").textContent = `${frames.length} 枚`;
   element("result-count").hidden = false;
+  const gpuStatus = element("gpu-status");
+  gpuStatus.textContent = mode === "selection" ? (result.gpu_status ?? "") : "";
+  gpuStatus.hidden = !gpuStatus.textContent;
   element("preview-meta").hidden = false;
   thumbnailList.replaceChildren(...frames.map(({ item }) => item));
   thumbnailList.hidden = false;
@@ -567,6 +573,12 @@ if (isTauri()) {
   void invoke("desktop_ready")
     .then(async (paths) => {
       if (!paths) {
+        initGpuAssistance(
+          element("gpu-assistance"),
+          element("reset-gpu"),
+          element("gpu-state"),
+          element("ffmpeg-directory"),
+        );
         refreshUpdater = startUpdater(
           () => busy || selectingPath || hasSessionInput || settingsDialog.open,
         );

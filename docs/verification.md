@@ -41,6 +41,31 @@ GSP_QA_DIR=/absolute/path/to/empty-synthetic-qa sh tests/check.sh
 公開用にはこの合成証拠のみを使用する。利用者の config、録画、cache、実モデル request／response をコピーしない。
 既存の `cached-*` 証拠も合成素材だけである。GUIで sheet を開いても実録画の Human Review 完了とはしない。
 
+## 候補画像の GPU 支援
+
+macOS 27.0 の Mac mini、FFmpeg 9.1、Rust の release ビルドで測定。両端を含む等間隔の 12 枚を原寸 RGB PNG として取得した。
+FFprobe による全フレームの時刻調査後から一時ファイルの保存完了までを測り、3 回の中央値を示す。GPU 支援には素材ごとの形式確認と先頭 3 枚の CPU／GPU 比較も含む。AI 評価や最終画像の出力時間は含まない。
+
+| 入力（3840×2160、H.264）                                                             | 従来の CPU | GPU 支援（VideoToolbox） |
+| ------------------------------------------------------------------------------------ | ---------: | -----------------------: |
+| 合成動画（移動するテストパターンと固定表示、30 fps、6 秒）                           |   8.726 秒 |                 2.913 秒 |
+| [NASA JWST Launch 4K](https://www.testingfile.com/video/mp4)（60 fps、602 フレーム） |  15.511 秒 |                 8.472 秒 |
+
+全試行で要求時刻・実時刻・寸法・PNG の SHA-256 が一致した。合成動画の別計測では 6 枚の一括抽出が CPU で 0.537 秒、VideoToolbox で 1.030 秒だった。従来版は 1 枚ずつ抽出するため、表の差には一括処理の効果も含まれる。
+Windows の RTX 5090（NVDEC）、D3D11VA、Linux の VA-API、GPU を他のアプリと共有したときの速度は未測定。実録画の選定品質の検証も別途必要。
+
+同じ比較を行うには、利用可能なローカル素材のパスを指定する。出力に表示される実際の処理方式を確認し、CPU に切り替わった試行を GPU の実測値に含めない。
+
+```sh
+GSP_GPU_VIDEO=/path/to/recording.mp4 cargo test --locked --release --lib media::gpu::tests::compare_extraction -- --ignored --nocapture
+```
+
+自動判定用の `assets/gpu-probe.mp4` は 3 フレームのカラーバー。配布時にエンコーダーを要求しないよう、次のコマンドで事前に生成して組み込んだ。
+
+```sh
+ffmpeg -f lavfi -i 'smptebars=size=320x180:rate=30' -frames:v 3 -c:v libx264 -bf 0 -pix_fmt yuv420p -bsf:v filter_units=remove_types=6 -fflags +bitexact -flags:v +bitexact -n assets/gpu-probe.mp4
+```
+
 ## GUI と配布の検証
 
 PR のネイティブ検証とリリースには共通の Tauri 配布構成を使う。macOS Apple Silicon、Windows x64／ARM64、Linux x86_64 の各ネイティブ runner が配布物と SHA-256 を生成して検証する。[repo-template #285](https://github.com/mizucopo/repo-template/pull/285)
