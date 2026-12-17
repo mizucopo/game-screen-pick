@@ -33,18 +33,23 @@ case "${1:-}" in
       GAME_SCREEN_PICK_PROCESS_HELPER=$(cygpath -w "$helper")
       export GAME_SCREEN_PICK_PROCESS_HELPER RUST_TEST_NOCAPTURE=1
     fi
-    sh tests/check.sh
-    if [[ "$target" == aarch64-pc-windows-msvc ]]; then
-      printf 'Checking Windows ARM64 runtime shutdown in isolation\n'
-      cargo test --locked --target "$target" --test runtime_windows -- --test-threads=1
-      test_name=windows_media_cancellation_removes_partial_files_and_owned_descendants
-      cargo test --locked --target "$target" --test media "$test_name" -- --exact --list |
-        grep -F "$test_name: test"
-      for attempt in 1 2 3; do
-        printf 'Windows ARM64 native test %s/3\n' "$attempt"
-        cargo test --locked --target "$target" --test media "$test_name" -- --exact --nocapture
-      done
+    if [[ "$target" != aarch64-pc-windows-msvc ]]; then
+      exec sh tests/check.sh
     fi
+
+    # Keep the original failure even if the isolated diagnostics pass.
+    status=0
+    sh tests/check.sh || status=$?
+    printf 'Checking Windows ARM64 runtime shutdown in isolation\n'
+    cargo test --locked --target "$target" --test runtime_windows -- --test-threads=1 || status=$?
+    test_name=windows_media_cancellation_removes_partial_files_and_owned_descendants
+    cargo test --locked --target "$target" --test media "$test_name" -- --exact --list |
+      grep -F "$test_name: test"
+    for attempt in 1 2 3; do
+      printf 'Windows ARM64 native test %s/3\n' "$attempt"
+      cargo test --locked --target "$target" --test media "$test_name" -- --exact --nocapture || status=$?
+    done
+    exit "$status"
     ;;
   *) printf 'Usage: %s before|after\n' "$0" >&2; exit 2 ;;
 esac

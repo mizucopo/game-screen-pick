@@ -708,10 +708,13 @@ fn windows_media_cancellation_removes_partial_files_and_owned_descendants() {
         // Also release a hung fixture when it failed to publish its markers.
         let signal = Instant::now();
         cancelled.store(true, Ordering::Relaxed);
+        eprintln!(
+            "media fixture startup: {:?}, cancellation signalled",
+            signal - before
+        );
         let result = extract.join().expect("cancellation: extraction panicked");
         eprintln!(
-            "media fixture startup: {:?}, cancellation to extraction return: {:?}",
-            signal - before,
+            "cancellation: extraction returned after {:?}",
             signal.elapsed()
         );
         (started, result)
