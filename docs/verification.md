@@ -70,7 +70,8 @@ ffmpeg -f lavfi -i 'smptebars=size=320x180:rate=30' -frames:v 3 -c:v libx264 -bf
 
 PR のネイティブ検証とリリースには共通の Tauri 配布構成を使う。macOS Apple Silicon、Windows x64／ARM64、Linux x86_64 の各ネイティブ runner が配布物と SHA-256 を生成して検証する。[repo-template #285](https://github.com/mizucopo/repo-template/pull/285)
 
-製品フック `scripts/native-pr-hook.sh` が FFmpeg／FFprobe の準備、ライセンスの確認、`sh tests/check.sh`、Windows ARM64 の中断回帰の反復を行う。
+製品フック `scripts/native-pr-hook.sh` が FFmpeg／FFprobe の準備、ライセンスの確認、`sh tests/check.sh`、Windows 向けプロセス試験用プログラムのビルド、Windows ARM64 の終了・中断回帰の再検証を行う。
+Windows では通常の並列テストで、起動待ちとキャンセル通知後の抽出時間を分けて記録し、合計の制限も確認する。ARM64 ではさらに `runtime_windows` を単独で逐次実行し、メディア中断試験を単独で3回繰り返す。
 共通ワークフローが `tests/gui-smoke.sh` に対象、起動するファイル、配布物を渡す。Linux では AppImage 内の ELF を検査して AppImage 自体を起動する。Windows と macOS では ZIP を展開し、中の実行ファイルを検査して起動する。
 製品スモークが `BUILD-INFO.txt` のソースと対象、同梱ライセンス、実行ファイルのアーキテクチャ・依存を検査する。
 配布物の SHA-256 を記録し、各 runner でアプリを起動し、WebView から読み取り専用の事前確認、時刻指定の抽出、プレビューを実行する。抽出した PNG の名前、寸法、動画内の時刻を照合する。[配布と公開](release.md)

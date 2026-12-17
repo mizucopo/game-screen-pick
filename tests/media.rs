@@ -461,12 +461,9 @@ fn metadata_script(directory: &Path, streams: &str, frames: &str) -> PathBuf {
 
 #[cfg(windows)]
 fn metadata_script(directory: &Path, streams: &str, frames: &str) -> PathBuf {
-    let helper = process_helper::Helper::new();
-    let executable = directory.join("probe-metadata.exe");
     fs::write(directory.join("streams.json"), streams).unwrap();
     fs::write(directory.join("frames.json"), frames).unwrap();
-    fs::copy(helper.executable("probe-metadata"), &executable).unwrap();
-    executable
+    process_helper::Helper::executable_in(directory, "probe-metadata")
 }
 
 #[test]
@@ -709,15 +706,18 @@ fn windows_media_cancellation_removes_partial_files_and_owned_descendants() {
         let extract = scope.spawn(|| tools.extract(&video, 1.0, &cancelled));
         let started = helper.wait_for_media_start();
         // Also release a hung fixture when it failed to publish its markers.
-        eprintln!(
-            "cancellation: signalling extraction after {:?}",
-            before.elapsed()
-        );
+        let signal = Instant::now();
         cancelled.store(true, Ordering::Relaxed);
-        (
-            started,
-            extract.join().expect("cancellation: extraction panicked"),
-        )
+        eprintln!(
+            "media fixture startup: {:?}, cancellation signalled",
+            signal - before
+        );
+        let result = extract.join().expect("cancellation: extraction panicked");
+        eprintln!(
+            "cancellation: extraction returned after {:?}",
+            signal.elapsed()
+        );
+        (started, result)
     });
     let started =
         started.unwrap_or_else(|error| panic!("startup: {error:#}; extraction: {result:?}"));
@@ -727,15 +727,15 @@ fn windows_media_cancellation_removes_partial_files_and_owned_descendants() {
         "cancellation: expected interruption, got {error:#}"
     );
     let elapsed = before.elapsed();
-    assert!(
-        elapsed < Duration::from_secs(6),
-        "cancellation: startup and extraction took {elapsed:?}, limit is 6s"
-    );
     started.assert_cleaned();
     assert_eq!(
         fs::read(&video.source).expect("cleanup: cannot read source video"),
         original,
         "cleanup: source video was modified"
+    );
+    assert!(
+        elapsed < Duration::from_secs(6),
+        "cancellation: startup and extraction took {elapsed:?}, limit is 6s"
     );
 }
 
@@ -753,11 +753,15 @@ fn windows_exited_media_wrapper_cannot_keep_capture_pipes_open() {
         .probe(&fixture("01-blocks.mkv"), &AtomicBool::new(false))
         .unwrap_err();
     assert!(error.to_string().contains("failed"));
-    assert!(before.elapsed() < Duration::from_secs(6));
+    let elapsed = before.elapsed();
     assert_gone(
         wait_for(&helper.marker("media-descendant"))
             .parse()
             .unwrap(),
+    );
+    assert!(
+        elapsed < Duration::from_secs(6),
+        "media wrapper exit and pipe cleanup took {elapsed:?}"
     );
 }
 
