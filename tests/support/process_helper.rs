@@ -56,6 +56,16 @@ impl Helper {
     }
 
     pub fn executable(&self, mode: &str) -> PathBuf {
+        Self::executable_in(self.directory(), mode)
+    }
+
+    pub fn executable_in(directory: &Path, mode: &str) -> PathBuf {
+        let executable = directory.join(format!("{mode}.exe"));
+        // Each test (or parallel metadata worker) owns its directory. Only
+        // the JSON responses change between probes, never the executable.
+        if executable.is_file() {
+            return executable;
+        }
         static COMPILED: OnceLock<tempfile::TempDir> = OnceLock::new();
         let supplied = std::env::var_os("GAME_SCREEN_PICK_PROCESS_HELPER").map(PathBuf::from);
         let compiled = || {
@@ -81,7 +91,6 @@ impl Helper {
                 .path()
                 .join("process-fixture.exe")
         };
-        let executable = self.marker(&format!("{mode}.exe"));
         std::fs::copy(supplied.unwrap_or_else(compiled), &executable).unwrap();
         executable
     }

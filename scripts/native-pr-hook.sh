@@ -26,9 +26,17 @@ case "${1:-}" in
     printf 'Collecting license and build evidence for %s\n' "$target"
     sh scripts/stage-release.sh "$target"
     printf 'Running the Rust library quality gate\n'
-    if [[ "$target" == *-pc-windows-msvc ]]; then export RUST_TEST_NOCAPTURE=1; fi
+    if [[ "$target" == *-pc-windows-msvc ]]; then
+      # Share one native fixture across test binaries and isolated repetitions.
+      helper="$RUNNER_TEMP/process-fixture.exe"
+      rustc --edition=2024 --target "$target" tests/support/process_fixture.rs -o "$helper"
+      GAME_SCREEN_PICK_PROCESS_HELPER=$(cygpath -w "$helper")
+      export GAME_SCREEN_PICK_PROCESS_HELPER RUST_TEST_NOCAPTURE=1
+    fi
     sh tests/check.sh
     if [[ "$target" == aarch64-pc-windows-msvc ]]; then
+      printf 'Checking Windows ARM64 runtime shutdown in isolation\n'
+      cargo test --locked --target "$target" --test runtime_windows -- --test-threads=1
       test_name=windows_media_cancellation_removes_partial_files_and_owned_descendants
       cargo test --locked --target "$target" --test media "$test_name" -- --exact --list |
         grep -F "$test_name: test"

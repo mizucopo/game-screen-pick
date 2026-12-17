@@ -345,8 +345,28 @@ fn windows_normal_shutdown_reaps_foreground_and_descendants() {
         .unwrap();
     let completion = runtime.finish(Ok(42));
     assert_eq!(completion.result.unwrap(), 42);
-    assert!(completion.cleanup_error.is_none());
+    assert!(
+        completion.cleanup_error.is_none(),
+        "shutdown: {:?}",
+        completion.cleanup_error
+    );
     assert_cleaned(&helper, false);
+}
+
+// A startup timeout would not exercise cleanup after a known leader exit.
+fn assert_exit_before_readiness(runtime: &mut RuntimeManager, client: &OpenAiClient) {
+    let result = runtime.ensure_ready(client, &AtomicBool::new(false));
+    let completion = runtime.finish(result);
+    let error = completion.result.unwrap_err();
+    assert!(
+        error.to_string().contains("exited before readiness"),
+        "{error:#}"
+    );
+    assert!(
+        completion.cleanup_error.is_none(),
+        "shutdown: {:?}",
+        completion.cleanup_error
+    );
 }
 
 #[test]
@@ -357,11 +377,7 @@ fn windows_exited_start_wrapper_retains_ownership_of_descendants() {
     let ai = ai_config(&mock.url);
     let client = OpenAiClient::new(&ai).unwrap();
     let mut runtime = RuntimeManager::new(Some(&config), &ai).unwrap();
-    let result = runtime.ensure_ready(&client, &AtomicBool::new(false));
-    assert!(result.is_err());
-    let completion = runtime.finish(result);
-    assert!(completion.result.is_err());
-    assert!(completion.cleanup_error.is_none());
+    assert_exit_before_readiness(&mut runtime, &client);
     assert_cleaned(&helper, false);
 }
 
@@ -374,11 +390,7 @@ fn windows_exited_foreground_without_descendants_does_not_block_cleanup() {
     let client = OpenAiClient::new(&ai).unwrap();
     let mut runtime = RuntimeManager::new(Some(&config), &ai).unwrap();
     let before = Instant::now();
-    let result = runtime.ensure_ready(&client, &AtomicBool::new(false));
-    assert!(result.is_err());
-    let completion = runtime.finish(result);
-    assert!(completion.result.is_err());
-    assert!(completion.cleanup_error.is_none());
+    assert_exit_before_readiness(&mut runtime, &client);
     assert!(before.elapsed() < Duration::from_secs(3));
     assert_gone(wait_for(&helper.marker("runtime-leader")).parse().unwrap());
     assert!(!std::path::Path::new(&wait_for(&helper.marker("started"))).exists());
@@ -445,9 +457,13 @@ fn windows_inflight_http_cancellation_bounds_hung_stop_and_keeps_unrelated_proce
                 .is_some()
         );
     });
-    assert!(elapsed.lock().unwrap().unwrap().elapsed() < Duration::from_secs(2));
+    let elapsed = elapsed.lock().unwrap().unwrap().elapsed();
     assert_cleaned(&helper, true);
     assert!(unrelated.0.try_wait().unwrap().is_none());
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "HTTP cancellation and hung stop took {elapsed:?}"
+    );
 }
 
 #[test]
@@ -467,6 +483,12 @@ fn windows_shutdown_failure_preserves_the_primary_error() {
         completion.result.unwrap_err().to_string(),
         "inference body failed"
     );
-    assert!(completion.cleanup_error.is_some());
+    let cleanup = completion.cleanup_error.unwrap();
+    assert!(
+        cleanup
+            .to_string()
+            .contains("cleanup command deadline exceeded"),
+        "{cleanup:#}"
+    );
     assert_cleaned(&helper, true);
 }
