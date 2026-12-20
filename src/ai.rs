@@ -41,7 +41,6 @@ pub struct OpenAiClient {
     config: AiConfig,
     http: HttpClient,
     authorization: Option<HeaderValue>,
-    secret: Option<String>,
 }
 
 struct PreparedRequest {
@@ -117,21 +116,19 @@ impl OpenAiClient {
     /// should invoke this only inside cache-miss callbacks after output preflight.
     pub fn new(config: &AiConfig) -> Result<Self> {
         config.checked_protocol()?;
-        let secret = config.resolved_api_key();
+        let secret = config.api_key();
         let loopback = match config.base_url.host() {
             Some(url::Host::Ipv4(address)) => address.is_loopback(),
             Some(url::Host::Ipv6(address)) => address.is_loopback(),
             Some(url::Host::Domain(name)) => name == "localhost",
             None => false,
         };
-        // Check the resolved key, including the environment fallback, before
-        // constructing an authenticated client. Never trust DNS as loopback.
+        // Never trust DNS to establish that a credential stays on loopback.
         ensure!(
             secret.is_none() || config.base_url.scheme() == "https" || loopback,
             "inference authentication requires HTTPS for non-loopback hosts"
         );
         let authorization = secret
-            .as_ref()
             .map(|key| {
                 let mut value = HeaderValue::from_str(&format!("Bearer {key}"))
                     .map_err(|_| anyhow!("invalid inference authentication header"))?;
@@ -145,7 +142,6 @@ impl OpenAiClient {
             config: config.clone(),
             http,
             authorization,
-            secret,
         })
     }
 
@@ -203,11 +199,7 @@ impl OpenAiClient {
             if [502, 503, 504].contains(&status.as_u16()) {
                 return Ok(false);
             }
-            ensure!(
-                status.is_success(),
-                "inference readiness HTTP status {}",
-                status.as_u16()
-            );
+            self.check_status(status, "inference readiness")?;
             ensure!(
                 response
                     .headers()
@@ -536,11 +528,7 @@ impl OpenAiClient {
                 url = next;
                 continue;
             }
-            ensure!(
-                status.is_success(),
-                "inference HTTP status {}",
-                status.as_u16()
-            );
+            self.check_status(status, "inference")?;
             ensure!(
                 response
                     .headers()
@@ -582,8 +570,17 @@ impl OpenAiClient {
         unreachable!("redirect limit fails before exhausting the loop")
     }
 
+    fn check_status(&self, status: reqwest::StatusCode, operation: &str) -> Result<()> {
+        let code = status.as_u16();
+        if matches!(code, 401 | 403) && self.authorization.is_none() {
+            bail!("{operation} HTTP status {code}: AI API key is not set");
+        }
+        ensure!(status.is_success(), "{operation} HTTP status {code}");
+        Ok(())
+    }
+
     fn reject_secret(&self, value: &Value) -> Result<()> {
-        if let Some(secret) = &self.secret {
+        if let Some(secret) = self.config.api_key() {
             ensure!(
                 !contains_secret(value, secret),
                 "inference response contains authentication material"

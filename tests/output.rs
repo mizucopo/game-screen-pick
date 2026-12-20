@@ -8,6 +8,9 @@ use game_screen_pick::pipeline::{ModelConditions, PipelineOptions, run};
 use game_screen_pick::selection::Assessment;
 use serde_json::{Value, json};
 
+#[path = "support/qa.rs"]
+mod qa;
+
 #[test]
 fn publication_rejects_report_edits_against_the_pipeline_record() {
     let workspace = tempfile::tempdir().unwrap();
@@ -103,15 +106,14 @@ fn publication_rejects_report_edits_against_the_pipeline_record() {
 }
 
 #[test]
+#[ignore = "child of output_lock_excludes_a_separate_process_and_releases_on_drop"]
 fn output_lock_probe() {
-    let Some(path) = std::env::var_os("GSP_OUTPUT_LOCK_PROBE") else {
-        return;
+    let path = std::env::current_dir().unwrap().join("result");
+    match Output::prepare(&path, &[], &AtomicBool::new(false)) {
+        Ok(_) => eprint!("available"),
+        Err(error) if error.to_string().contains("already locked") => eprint!("locked"),
+        Err(error) => panic!("{error:#}"),
     };
-    let result = Output::prepare(Path::new(&path), &[], &AtomicBool::new(false));
-    assert_eq!(
-        result.is_ok(),
-        std::env::var("GSP_OUTPUT_LOCK_EXPECTED").unwrap() == "available"
-    );
 }
 
 #[test]
@@ -121,15 +123,13 @@ fn output_lock_excludes_a_separate_process_and_releases_on_drop() {
     let output = Output::prepare(&path, &[], &AtomicBool::new(false)).unwrap();
     let probe = |expected: &str| {
         let result = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "output_lock_probe", "--nocapture"])
-            .env("GSP_OUTPUT_LOCK_PROBE", &path)
-            .env("GSP_OUTPUT_LOCK_EXPECTED", expected)
+            .args(["--ignored", "--exact", "output_lock_probe", "--nocapture"])
+            .current_dir(workspace.path())
             .output()
             .unwrap();
         assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stdout)
+            result.status.success() && result.stderr == expected.as_bytes(),
+            "{result:?}"
         );
     };
     probe("locked");
@@ -243,8 +243,8 @@ fn real_pipeline_images_sheet_and_rank_metadata_survive_safe_publication() {
             .fingerprint,
         fingerprint
     );
-    if let Some(qa) = std::env::var_os("GSP_QA_DIR") {
-        let qa = Path::new(&qa).join("publication");
+    if let Some(root) = qa::directory() {
+        let qa = root.join("publication");
         fs::create_dir_all(&qa).unwrap();
         for entry in fs::read_dir(output.path()).unwrap() {
             let entry = entry.unwrap();

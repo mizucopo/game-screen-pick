@@ -131,7 +131,10 @@ impl BraveConfig {
             );
         }
         if let Some(key) = &self.api_key {
-            self.reject_metadata_secret(key)?;
+            ensure!(
+                !contains_secret(&self.conditions(), key),
+                "Brave search conditions contain authentication material"
+            );
         }
         Ok(())
     }
@@ -179,12 +182,10 @@ impl BraveConfig {
             "storage_contract_reference":self.storage_contract_reference})
     }
 
-    fn reject_metadata_secret(&self, key: &str) -> Result<()> {
-        ensure!(
-            !contains_secret(&self.conditions(), key),
-            "Brave search conditions contain authentication material"
-        );
-        Ok(())
+    fn search_key(&self) -> Result<&str> {
+        self.api_key
+            .as_deref()
+            .ok_or_else(|| anyhow!("Brave API key is required for generated game context"))
     }
 
     fn checked_endpoint(&self) -> Result<Url> {
@@ -232,25 +233,13 @@ pub struct BraveClient {
     endpoint: Url,
     http: HttpClient,
     token: HeaderValue,
-    secret: String,
 }
 
 impl BraveClient {
     /// Lazy: construct only after output preflight and a generated-context miss.
     pub fn new(config: &BraveConfig) -> Result<Self> {
         config.validate_search_contract()?;
-        let secret = config
-            .api_key
-            .clone()
-            .or_else(|| {
-                std::env::var("GAME_SCREEN_PICK_BRAVE_API_KEY")
-                    .ok()
-                    .map(|value| value.trim().to_owned())
-                    .filter(|value| !value.is_empty())
-            })
-            .ok_or_else(|| anyhow!("Brave API key is required for generated game context"))?;
-        config.reject_metadata_secret(&secret)?;
-        let mut token = HeaderValue::from_str(&secret)
+        let mut token = HeaderValue::from_str(config.search_key()?)
             .map_err(|_| anyhow!("invalid Brave authentication header"))?;
         token.set_sensitive(true);
         let http = HttpClient::new()?;
@@ -259,7 +248,6 @@ impl BraveClient {
             endpoint: config.checked_endpoint()?,
             http,
             token,
-            secret,
         })
     }
 
@@ -285,8 +273,9 @@ impl BraveClient {
     ) -> Result<SearchEvidence> {
         http::check_cancelled(cancelled)?;
         validate_title(title)?;
+        let secret = self.config.search_key()?;
         ensure!(
-            !text_contains_secret(title, &self.secret),
+            !text_contains_secret(title, secret),
             "game title contains authentication material"
         );
         let quoted = title.replace('"', " ");
@@ -302,7 +291,7 @@ impl BraveClient {
             let (value, ready) = self.get(query, deadline, cancelled)?;
             next_ready = ready;
             ensure!(
-                !contains_secret(&value, &self.secret),
+                !contains_secret(&value, secret),
                 "Brave response contains authentication material"
             );
             ensure!(

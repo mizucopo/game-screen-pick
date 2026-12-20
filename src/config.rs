@@ -68,7 +68,6 @@ pub struct AiConfig {
     pub cache_revision: String,
     pub protocol: Option<ProtocolConfig>,
     api_key: Option<String>,
-    use_env_key: bool,
 }
 
 /// Operator-declared server/model contract, not proof of live model capability.
@@ -174,21 +173,9 @@ impl fmt::Debug for AiConfig {
 }
 
 impl AiConfig {
-    pub fn resolved_api_key(&self) -> Option<String> {
-        let fallback = self
-            .use_env_key
-            .then(|| std::env::var("GAME_SCREEN_PICK_API_KEY").ok())
-            .flatten();
-        self.effective_api_key(fallback.as_deref())
-            .map(str::to_owned)
-    }
-
-    /// Supply GAME_SCREEN_PICK_API_KEY as fallback. Authentication stays out of
-    /// Debug output and is not part of serializable configuration metadata.
-    pub fn effective_api_key<'a>(&'a self, fallback: Option<&'a str>) -> Option<&'a str> {
-        self.api_key
-            .as_deref()
-            .or_else(|| fallback.map(str::trim).filter(|value| !value.is_empty()))
+    /// An omitted or blank key selects an unauthenticated connection.
+    pub fn api_key(&self) -> Option<&str> {
+        self.api_key.as_deref()
     }
 }
 
@@ -225,7 +212,7 @@ fn default_chunk_seconds() -> f64 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ConnectionSettings {
+pub struct ConnectionSettings {
     backend: String,
     base_url: String,
     model: String,
@@ -274,8 +261,7 @@ impl Config {
             "semantic_video" => SelectionMethod::SemanticVideo,
             _ => bail!("selection.method must be sampled_frames or semantic_video"),
         };
-        let mut ai = raw.ai.validate()?;
-        ai.use_env_key = true;
+        let ai = raw.ai.validate()?;
         if let Some(brave) = &raw.brave {
             brave.validate()?;
         }
@@ -360,8 +346,6 @@ impl ConnectionSettings {
             cache_revision,
             protocol: self.protocol,
             api_key,
-            // Only a connection defined in a local config may use the environment key.
-            use_env_key: false,
         })
     }
 }

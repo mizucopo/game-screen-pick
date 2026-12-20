@@ -3,7 +3,11 @@ use super::*;
 #[test]
 #[ignore = "manual comparison against a local recording on the target hardware"]
 fn compare_extraction() -> Result<()> {
-    let source = PathBuf::from(std::env::var_os("GSP_GPU_VIDEO").context("set GSP_GPU_VIDEO")?);
+    let source = std::io::stdin()
+        .lines()
+        .next()
+        .context("provide a video path on stdin")??;
+    let source = PathBuf::from(source);
     let tools = MediaTools::default();
     let cancelled = AtomicBool::new(false);
     let probe = detect(&tools, &cancelled)?;

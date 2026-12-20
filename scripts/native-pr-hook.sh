@@ -27,11 +27,7 @@ case "${1:-}" in
     sh scripts/stage-release.sh "$target"
     printf 'Running the Rust library quality gate\n'
     if [[ "$target" == *-pc-windows-msvc ]]; then
-      # Share one native fixture across test binaries and isolated repetitions.
-      helper="$RUNNER_TEMP/process-fixture.exe"
-      rustc --edition=2024 --target "$target" tests/support/process_fixture.rs -o "$helper"
-      GAME_SCREEN_PICK_PROCESS_HELPER=$(cygpath -w "$helper")
-      export GAME_SCREEN_PICK_PROCESS_HELPER RUST_TEST_NOCAPTURE=1
+      export RUST_TEST_NOCAPTURE=1
     fi
     if [[ "$target" != aarch64-pc-windows-msvc ]]; then
       exec sh tests/check.sh

@@ -185,22 +185,19 @@ impl Scripts {
         let start = script(
             directory.path(),
             "start",
-            &format!(
-                "printf '%s\\n' \"$GAME_SCREEN_PICK_RUNTIME_SESSION\" > {}\n{start_tail}",
-                quote(&marker)
-            ),
+            &format!("printf '%s\\n' \"$1\" > {}\n{start_tail}", quote(&marker)),
         );
         let stop = script(
             directory.path(),
             "stop",
             &format!(
-                "test \"$2\" = \"$GAME_SCREEN_PICK_RUNTIME_SESSION\"\nprintf '%s\\n%s\\n' \"$1\" \"$2\" > {}\n{stop_tail}",
+                "test -d \"$2\"\nprintf '%s\\n%s\\n' \"$1\" \"$2\" > {}\n{stop_tail}",
                 quote(&stopped)
             ),
         );
         let config = RuntimeConfig {
             backend: RuntimeBackend::Vllm,
-            start_command: vec![start],
+            start_command: vec![start, "{session}".into()],
             stop_command: vec![stop, "{pid}".into(), "{session}".into()],
             command_timeout_seconds: 1,
             startup_timeout_seconds: 1,
@@ -533,7 +530,7 @@ fn forking_stop_scripts(exit_code: u8, stops_runtime: bool) -> (Scripts, PathBuf
         scripts._directory.path(),
         "forking-stop",
         &format!(
-            "test \"$2\" = \"$GAME_SCREEN_PICK_RUNTIME_SESSION\"\nprintf '%s\\n%s\\n' \"$1\" \"$2\" > {}\nprintf '%s\\n' \"$$\" > {}\n{fork}\nprintf '%s\\n' \"$!\" > {}\nexit {exit_code}",
+            "test -d \"$2\"\nprintf '%s\\n%s\\n' \"$1\" \"$2\" > {}\nprintf '%s\\n' \"$$\" > {}\n{fork}\nprintf '%s\\n' \"$!\" > {}\nexit {exit_code}",
             quote(&scripts.stopped),
             quote(&stop_pid),
             quote(&helper_pid)
@@ -653,7 +650,7 @@ fn cancelled_cleanup_bounds_a_hung_stop_with_300_second_timeout_and_reaps_both_g
             scripts._directory.path(),
             "foreground-start",
             &format!(
-                "printf '%s\\n' \"$GAME_SCREEN_PICK_RUNTIME_SESSION\" > {}\nexec sleep 60",
+                "printf '%s\\n' \"$1\" > {}\nexec sleep 60",
                 quote(&scripts.marker)
             ),
         );
@@ -661,7 +658,7 @@ fn cancelled_cleanup_bounds_a_hung_stop_with_300_second_timeout_and_reaps_both_g
             scripts._directory.path(),
             "hung-stop",
             &format!(
-                "test \"$2\" = \"$GAME_SCREEN_PICK_RUNTIME_SESSION\"\nprintf '%s\\n%s\\n' \"$1\" \"$2\" > {}\nprintf '%s\\n' \"$$\" > {}\nexec sleep 60",
+                "test -d \"$2\"\nprintf '%s\\n%s\\n' \"$1\" \"$2\" > {}\nprintf '%s\\n' \"$$\" > {}\nexec sleep 60",
                 quote(&scripts.stopped),
                 quote(&stop_pid)
             ),
@@ -1124,12 +1121,12 @@ fn argv_is_literal_and_spawn_failure_never_runs_stop() -> Result<()> {
         scripts._directory.path(),
         "literal-start",
         &format!(
-            "printf '%s' \"$1\" > {}\nprintf '%s\\n' \"$GAME_SCREEN_PICK_RUNTIME_SESSION\" > {}\nwhile :; do sleep 0.1; done",
+            "printf '%s' \"$1\" > {}\nprintf '%s\\n' \"$2\" > {}\nwhile :; do sleep 0.1; done",
             quote(&literal_path),
             quote(&scripts.marker)
         ),
     );
-    scripts.config.start_command = vec![start, literal.clone()];
+    scripts.config.start_command = vec![start, literal.clone(), "{session}".into()];
     let mock = scripts.mock();
     let ai = ai_config(&mock.url);
     let client = OpenAiClient::new(&ai)?;

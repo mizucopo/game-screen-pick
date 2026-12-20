@@ -29,7 +29,7 @@ fn explicit_configuration_and_example_parse() {
     assert_eq!(config.ai.backend, Backend::Vllm);
     assert_eq!(config.ai.inference_level, InferenceLevel::None);
     assert_eq!(config.ai.timeout_seconds, 900);
-    assert_eq!(config.ai.effective_api_key(None), None);
+    assert_eq!(config.ai.api_key(), None);
     Config::parse(include_str!("../config.example.toml")).unwrap();
 
     let other = VALID
@@ -171,55 +171,17 @@ fn connection_url_rejects_invalid_or_secret_components() {
 }
 
 #[test]
-fn authentication_precedence_and_redaction() {
+fn explicit_authentication_trims_whitespace_and_redacts_the_key() {
     let configured = Config::parse(&format!("{VALID}api_key = \" CONFIG_SECRET \"\n")).unwrap();
-    assert_eq!(
-        configured.ai.effective_api_key(Some("ENV_SECRET")),
-        Some("CONFIG_SECRET")
-    );
-    assert_eq!(configured.ai.effective_api_key(None), Some("CONFIG_SECRET"));
+    assert_eq!(configured.ai.api_key(), Some("CONFIG_SECRET"));
     let debug = format!("{configured:?}");
     assert!(!debug.contains("CONFIG_SECRET"));
     assert!(debug.contains("[REDACTED]"));
 
     for suffix in ["", "api_key = \"\"\n", "api_key = \" \\t \"\n"] {
         let config = Config::parse(&format!("{VALID}{suffix}")).unwrap();
-        assert_eq!(
-            config.ai.effective_api_key(Some(" ENV_SECRET ")),
-            Some("ENV_SECRET")
-        );
-        assert_eq!(config.ai.effective_api_key(Some(" ")), None);
-        assert_eq!(config.ai.effective_api_key(None), None);
-        assert!(!format!("{config:?}").contains("ENV_SECRET"));
+        assert_eq!(config.ai.api_key(), None);
     }
-}
-
-#[test]
-fn named_environment_fallback_is_resolved_without_process_global_mutation() {
-    if std::env::var("GSP_AUTH_TEST_CHILD").as_deref() == Ok("1") {
-        let config = Config::parse(VALID).unwrap();
-        assert_eq!(config.ai.resolved_api_key().as_deref(), Some("ENV_SECRET"));
-        let config = Config::parse(&format!("{VALID}api_key = \"CONFIG_SECRET\"\n")).unwrap();
-        assert_eq!(
-            config.ai.resolved_api_key().as_deref(),
-            Some("CONFIG_SECRET")
-        );
-        return;
-    }
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "named_environment_fallback_is_resolved_without_process_global_mutation",
-        ])
-        .env("GSP_AUTH_TEST_CHILD", "1")
-        .env("GAME_SCREEN_PICK_API_KEY", " ENV_SECRET ")
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "environment fallback subprocess failed"
-    );
-    assert!(!String::from_utf8_lossy(&output.stdout).contains("ENV_SECRET"));
 }
 
 #[test]

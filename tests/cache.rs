@@ -297,13 +297,11 @@ fn windows_change_time_detects_same_size_edit_with_restored_modified_time() {
 
 #[cfg(windows)]
 #[test]
+#[ignore = "child of windows_exclusive_lock_contends_across_processes_and_is_released_on_exit"]
 fn windows_lock_child() {
     use std::io::{Read, Write};
-    let Some(path) = std::env::var_os("GSP_NATIVE_LOCK_CHILD") else {
-        return;
-    };
-    let _guard = game_screen_pick::storage::Lock::acquire(Path::new(&path)).unwrap();
-    std::io::stdout().write_all(b"locked\n").unwrap();
+    let _guard = game_screen_pick::storage::Lock::acquire(Path::new("process.lock")).unwrap();
+    std::io::stdout().write_all(b"\nlocked\n").unwrap();
     std::io::stdout().flush().unwrap();
     std::io::stdin().read_exact(&mut [0]).unwrap();
     // Bypass Drop: the OS must release locks when a process terminates.
@@ -318,8 +316,8 @@ fn windows_exclusive_lock_contends_across_processes_and_is_released_on_exit() {
     let workspace = temporary();
     let path = workspace.path().join("process.lock");
     let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "windows_lock_child", "--nocapture"])
-        .env("GSP_NATIVE_LOCK_CHILD", &path)
+        .args(["--ignored", "--exact", "windows_lock_child", "--nocapture"])
+        .current_dir(workspace.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

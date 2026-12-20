@@ -19,10 +19,12 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 [ ! -e "$archive" ] || exit 99
-previous_attempts=$(wc -l < "$CURL_CALLS")
+scratch=$(dirname "$0")/..
+scenario=$(cat "$scratch/scenario")
+previous_attempts=$(wc -l < "$scratch/calls")
 attempt=$((previous_attempts + 1))
-printf '%s\n' "$attempt" >> "$CURL_CALLS"
-case "$SCENARIO:$attempt" in
+printf '%s\n' "$attempt" >> "$scratch/calls"
+case "$scenario:$attempt" in
   tls-reset:1) status=35; http=000 ;;
   receive-reset:*) status=56; http=200 ;;
   unavailable:1) status=22; http=503 ;;
@@ -36,7 +38,7 @@ exit "$status"
 SH
 cat > "$scratch/bin/sleep" <<'SH'
 #!/bin/sh
-printf '%s\n' "$1" >> "$RETRY_DELAYS"
+printf '%s\n' "$1" >> "$(dirname "$0")/../delays"
 SH
 cat > "$scratch/bin/sysctl" <<'SH'
 #!/bin/sh
@@ -44,21 +46,21 @@ printf '2\n'
 SH
 cp "$scratch/bin/sysctl" "$scratch/bin/getconf"
 chmod +x "$scratch/bin/"*
-export CURL_CALLS="$scratch/calls" RETRY_DELAYS="$scratch/delays"
 
 check_download() {
   scenario=$1
   expected_status=$2
   expected_attempts=$3
   expected_message=$4
-  : > "$CURL_CALLS"
-  : > "$RETRY_DELAYS"
+  : > "$scratch/calls"
+  : > "$scratch/delays"
   status=0
-  PATH="$scratch/bin:$PATH" SCENARIO="$scenario" \
+  printf '%s' "$scenario" > "$scratch/scenario"
+  PATH="$scratch/bin:$PATH" \
     sh scripts/install-ci-ffmpeg.sh "$scratch/prefix" > "$scratch/log" 2>&1 || status=$?
   if [ "$status" -ne "$expected_status" ] ||
-    [ "$(wc -l < "$CURL_CALLS")" -ne "$expected_attempts" ] ||
-    [ "$(wc -l < "$RETRY_DELAYS")" -ne "$((expected_attempts - 1))" ] ||
+    [ "$(wc -l < "$scratch/calls")" -ne "$expected_attempts" ] ||
+    [ "$(wc -l < "$scratch/delays")" -ne "$((expected_attempts - 1))" ] ||
     ! grep -Fq "$expected_message" "$scratch/log"; then
     printf 'Unexpected FFmpeg download result for %s (exit %s)\n' "$scenario" "$status" >&2
     cat "$scratch/log" >&2

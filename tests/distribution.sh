@@ -13,12 +13,10 @@ cp scripts/distribution.py "$scratch/scripts/"
 cd "$scratch"
 git init -q
 git -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty -qm fixture
-export FIXTURE_COMMIT
-FIXTURE_COMMIT=$(git rev-parse HEAD)
 printf '{"version": "2.0.4"}\n' > package.json
-"$python" -I - <<'PY'
+"$python" -I - "$(git rev-parse HEAD)" <<'PY'
 import hashlib
-import os
+import sys
 import stat
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
@@ -33,6 +31,7 @@ for path in map(Path, ["Cargo.lock", "src-tauri/Cargo.lock", "package-lock.json"
     path.write_bytes(contents)
     locks.append(f"SHA-256 {path.as_posix()}: {hashlib.sha256(contents).hexdigest()}\n")
 for target, binary in {
+    "x86_64-unknown-linux-gnu": Path("smoke.AppImage"),
     "x86_64-pc-windows-msvc": Path("game-screen-pick.exe"),
     "aarch64-pc-windows-msvc": Path("game-screen-pick.exe"),
     "aarch64-apple-darwin": Path("Game Screen Pick.app/Contents/MacOS/game-screen-pick"),
@@ -40,7 +39,7 @@ for target, binary in {
     binary.parent.mkdir(parents=True, exist_ok=True)
     binary.write_bytes(b"binary fixture")
     # Each archive must match the provenance and licenses from its own build.
-    headers = f"Game Screen Pick 2.0.4\nSource commit: {os.environ['FIXTURE_COMMIT']}\nTarget: {target}\n" + "".join(locks)
+    headers = f"Game Screen Pick 2.0.4\nSource commit: {sys.argv[1]}\nTarget: {target}\n" + "".join(locks)
     build_info = headers.encode("utf-8")
     (evidence / f"{target}.txt").write_bytes(build_info)
     prefix = "Game Screen Pick.app/Contents/Resources/licenses/" if target.endswith("darwin") else ""
@@ -49,6 +48,8 @@ for target, binary in {
         prefix + "BUILD-INFO.txt": build_info,
         **{prefix + path.name: path.read_bytes() for path in evidence.glob("*LICENSE*.txt")},
     }
+    if target.endswith("linux-gnu"):
+        entries = {binary.name: binary.read_bytes()}
     for kind in ("valid", "changed-binary", "changed-license", "missing-info", "traversal", "link"):
         packaged = entries.copy()
         if kind == "changed-binary":
@@ -56,34 +57,23 @@ for target, binary in {
         if kind == "changed-license":
             packaged[prefix + "LICENSE.txt"] = b"substituted license"
         if kind == "missing-info":
-            del packaged[prefix + "BUILD-INFO.txt"]
+            if target.endswith("linux-gnu"):
+                packaged.clear()
+            else:
+                del packaged[prefix + "BUILD-INFO.txt"]
         if kind == "traversal":
             packaged[prefix + "../escape"] = b"unexpected path"
         with ZipFile(f"{target}-{kind}.zip", "w") as archive:
             for name, contents in packaged.items():
-                if kind == "link" and name == prefix + "LICENSE.txt":
+                if kind == "link" and name == binary.as_posix():
                     name = ZipInfo(name)
                     name.create_system = 3
                     name.external_attr = (stat.S_IFLNK | 0o777) << 16
                 archive.writestr(name, contents)
 PY
-linux=x86_64-unknown-linux-gnu
-sed "s/aarch64-apple-darwin/$linux/" target/tauri-evidence/aarch64-apple-darwin.txt > target/tauri-evidence/BUILD-INFO.txt
-printf 'appimage fixture' > smoke.AppImage
-"$python" -I scripts/distribution.py "$linux" smoke.AppImage smoke.AppImage
-reject_image() {
-  if "$python" -I scripts/distribution.py "$linux" "$1" "$2" > rejected.log 2>&1; then
-    printf 'Expected rejection of %s / %s on Linux\n' "$1" "$2" >&2
-    exit 1
-  fi
-  grep -F 'Expected the packaged AppImage' rejected.log > /dev/null
-}
-: > empty.AppImage
-reject_image different.AppImage smoke.AppImage
-reject_image old.zip old.zip
-reject_image empty.AppImage empty.AppImage
-for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc aarch64-apple-darwin; do
+for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc aarch64-apple-darwin; do
   case "$target" in
+    *-linux-gnu) executable=smoke.AppImage ;;
     *-windows-msvc) executable=game-screen-pick.exe ;;
     *-darwin) executable='Game Screen Pick.app/Contents/MacOS/game-screen-pick' ;;
   esac

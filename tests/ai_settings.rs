@@ -68,30 +68,11 @@ fn explicit_protocol_is_required_only_for_the_inference_boundary() {
 
 #[test]
 fn credentials_require_https_except_for_explicit_loopback_hosts() {
-    // Isolate the fallback key without changing this test process's environment.
-    let Ok(mode) = std::env::var("GSP_AUTH_TRANSPORT_TEST") else {
-        for mode in ["config", "environment", "unauthenticated"] {
-            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-            command
-                .args([
-                    "--exact",
-                    "credentials_require_https_except_for_explicit_loopback_hosts",
-                    "--nocapture",
-                ])
-                .env("GSP_AUTH_TRANSPORT_TEST", mode)
-                .env_remove("GAME_SCREEN_PICK_API_KEY");
-            if mode == "environment" {
-                command.env("GAME_SCREEN_PICK_API_KEY", "TRANSPORT_TEST_CREDENTIAL");
-            }
-            assert!(command.status().unwrap().success(), "{mode}");
-        }
-        return;
-    };
-    let source = if mode == "config" {
-        format!("{BASE}api_key = \"TRANSPORT_TEST_CREDENTIAL\"\n{PROTOCOL}")
-    } else {
-        format!("{BASE}{PROTOCOL}")
-    };
+    let mut authenticated = config(&format!(
+        "{BASE}api_key = \"TRANSPORT_TEST_CREDENTIAL\"\n{PROTOCOL}"
+    ))
+    .ai;
+    let mut unauthenticated = config(&format!("{BASE}{PROTOCOL}")).ai;
     for (url, permits_credentials) in [
         ("http://127.0.0.1:1/v1/", true),
         ("http://127.22.33.44:1/v1/", true),
@@ -107,12 +88,13 @@ fn credentials_require_https_except_for_explicit_loopback_hosts() {
         ("http://127.0.0.1.example/v1/", false),
         ("https://inference.invalid/v1/", true),
     ] {
-        let mut ai = config(&source).ai;
-        ai.base_url = url.parse().unwrap();
-        let result = OpenAiClient::new(&ai);
-        if permits_credentials || mode == "unauthenticated" {
-            // No server or DNS is required to construct any of these clients.
-            assert!(result.is_ok(), "{url}: {mode}");
+        // No server or DNS is required to construct any of these clients.
+        unauthenticated.base_url = url.parse().unwrap();
+        assert!(OpenAiClient::new(&unauthenticated).is_ok(), "{url}");
+        authenticated.base_url = unauthenticated.base_url.clone();
+        let result = OpenAiClient::new(&authenticated);
+        if permits_credentials {
+            assert!(result.is_ok(), "{url}");
         } else {
             let error = result.err().expect("remote credentialed HTTP must fail");
             assert!(error.to_string().contains("HTTPS"), "{error}");

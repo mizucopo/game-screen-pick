@@ -56,16 +56,17 @@ constructor 自身は通信／server 起動／`/models` 取得を行いません
 組で使用します。認証は除外し、backend・URL・model・推論レベル・revision と、protocol／vision／上限／encoding の
 digest を既存 cache 条件へ渡します。model 重み・server version・template 等の変更は `cache_revision` を更新してください。
 prompt/schema/media 処理自体の変更も各 revision を更新します。認証だけの変更は推論 cache を無効化しません。
-この helper の計算は環境変数解決や通信を行いません。warm 時は client を呼ぶ必要がありません。
+この helper の計算は通信を行いません。warm 時は client を呼ぶ必要がありません。
 
 caller は構造検証に続けて `selection::validate_assessments` による全表示 ID の一致・重複／欠落・score と理由、
 semantic event の source・実時間範囲・event品質、Game Context の同定・情報充足を検証します。
 画像／動画を理解したと証明できる用途上の検証と実 model 試験は分け、JSONの形だけで成功を宣言しません。
 未検証応答を cache／report／成果物へ保存せず、既存の publish/checkpoint 境界を保ちます。
 
-HTTP は proxy 自動利用を無効化し、認証を bearer header だけへ渡します。設定／環境変数から解決した API key がある場合、
+HTTP は proxy 自動利用を無効化し、認証を bearer header だけへ渡します。「AI 接続」または TOML の `ai.api_key` にキーを指定した場合、
 リモート接続には HTTPS を要求し、平文 HTTP は明示的な loopback（IPv4 `127.0.0.0/8`、IPv6 `::1`、
 正規化後の hostname `localhost`）だけに許可します。DNS 解決を使って例外を広げません。認証なしの HTTP も受理します。
+キーが未指定または空白だけなら認証ヘッダーを送信しません。この状態で 401 または 403 を受けた場合はキーが未設定であることを表示します。
 307/308 の POST を保持する redirect は
 同一 scheme/host/effective port で3回までです。別 origin、userinfo/query/fragment、他の redirect status を拒否します。
 HTTP／schema／用途検証エラーや server body を診断へ転載せず、生成 JSON の文字列値と認証値の完全一致や Bearer echo を拒否します。

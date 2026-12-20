@@ -16,6 +16,9 @@ use game_screen_pick::selection::{Assessment, SemanticEvent};
 use image::RgbImage;
 use serde_json::Value;
 
+#[path = "support/qa.rs"]
+mod qa;
+
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/videos")
@@ -288,8 +291,8 @@ fn cold_and_warm_both_methods_publish_identical_actual_artifacts_without_media_c
                 warm.metrics.assessment_calls,
                 warm.metrics.cache.input_hashes,
             );
-            if let Some(qa_root) = std::env::var_os("GSP_QA_DIR") {
-                let destination = PathBuf::from(qa_root).join(format!(
+            if let Some(qa_root) = qa::directory() {
+                let destination = qa_root.join(format!(
                     "cached-{}-{}",
                     if semantic { "semantic" } else { "sampled" },
                     if multiple { "multiple" } else { "single" },
