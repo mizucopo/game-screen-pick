@@ -45,32 +45,30 @@ def verify(target, executable, archive):
         if f"SHA-256 {path}: {file_sha256(ROOT / path)}" not in headers:
             raise ValueError(f"Build lockfile changed after staging: {path}")
 
-    if target == "x86_64-unknown-linux-gnu":
-        # The shared AppImage check already compares every embedded evidence file.
-        # We launch the exact package inspected here, without unpacking a ZIP.
-        if executable != archive or archive.suffix != ".AppImage" or not archive.stat().st_size:
+    linux = target == "x86_64-unknown-linux-gnu"
+    evidence_prefix = ""
+    evidence_names = EVIDENCE
+    if linux:
+        # The shared check compares the licenses embedded in the AppImage.
+        if executable.suffix != ".AppImage" or not executable.stat().st_size:
             raise ValueError("Expected the packaged AppImage as the Linux executable")
-        print(f"Verified distribution from {commit} for {target}")
-        print(f"AppImage SHA-256: {file_sha256(archive)}")
-        return
-
-    executable_name = "game-screen-pick" + (".exe" if target.endswith("windows-msvc") else "")
-    if executable.name != executable_name:
-        raise ValueError("Unexpected executable name in the distribution")
-    if target == "aarch64-apple-darwin":
+        binary_member = executable.name
+        evidence_names = ()
+    elif target == "aarch64-apple-darwin":
         app = executable.parents[2].name
-        binary_member = f"{app}/Contents/MacOS/{executable_name}"
+        binary_member = f"{app}/Contents/MacOS/game-screen-pick"
         evidence_prefix = f"{app}/Contents/Resources/licenses/"
     else:
-        binary_member = executable_name
-        evidence_prefix = ""
+        binary_member = "game-screen-pick.exe"
+    if executable.name != Path(binary_member).name:
+        raise ValueError("Unexpected executable name in the distribution")
 
     binary_hash = file_sha256(executable)
     with ZipFile(archive) as bundle:
         names = bundle.namelist()
         if len(names) != len(set(names)):
             raise ValueError("Duplicate ZIP member")
-        if not evidence_prefix and set(names) != {binary_member, *EVIDENCE}:
+        if not evidence_prefix and set(names) != {binary_member, *evidence_names}:
             raise ValueError("Unexpected files in the distribution ZIP")
         for entry in bundle.infolist():
             parts = entry.filename.rstrip("/").split("/")
@@ -85,7 +83,7 @@ def verify(target, executable, archive):
         with bundle.open(binary_member) as zipped:
             if sha256(zipped) != binary_hash:
                 raise ValueError("Archived executable differs from the smoke-tested executable")
-        for name in EVIDENCE:
+        for name in evidence_names:
             expected = evidence / name
             with bundle.open(evidence_prefix + name) as zipped:
                 if expected.stat().st_size == 0 or sha256(zipped) != file_sha256(expected):

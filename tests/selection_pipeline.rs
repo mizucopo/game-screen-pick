@@ -12,6 +12,9 @@ use game_screen_pick::selection::{Assessment, SemanticEvent};
 use image::{Pixel, RgbImage};
 use serde_json::Value;
 
+#[path = "support/qa.rs"]
+mod qa;
+
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/videos")
@@ -283,10 +286,10 @@ fn fixed_assessments(batch: &AssessmentBatch<'_>) -> Result<Vec<Assessment>> {
 
 // Optional local visual QA evidence from the same verified product run.
 fn retain_qa(workspace: &Path, case: &str) {
-    let Some(root) = std::env::var_os("GSP_QA_DIR") else {
+    let Some(root) = qa::directory() else {
         return;
     };
-    let destination = PathBuf::from(root).join(case);
+    let destination = root.join(case);
     fs::create_dir_all(&destination).unwrap();
     for directory in fs::read_dir(workspace).unwrap() {
         let directory = directory.unwrap();
@@ -309,10 +312,10 @@ fn retain_qa(workspace: &Path, case: &str) {
 }
 
 fn retain_qa_batch(batch: &AssessmentBatch<'_>, case: &str) {
-    let Some(root) = std::env::var_os("GSP_QA_DIR") else {
+    let Some(root) = qa::directory() else {
         return;
     };
-    let destination = PathBuf::from(root)
+    let destination = root
         .join(case)
         .join(format!("{:?}-{}", batch.phase, batch.candidates[0].id));
     fs::create_dir_all(&destination).unwrap();

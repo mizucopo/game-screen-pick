@@ -36,11 +36,11 @@ cat > "$scratch/tools/cargo" <<'EOF'
 #!/bin/sh
 set -eu
 test "$#:$1:$2:$3:$4:$5:$6:$7" = '8:metadata:--locked:--manifest-path:src-tauri/Cargo.toml:--format-version:1:--filter-platform'
-cat "$GSP_TEST_GRAPHS/$8.json"
+cat "$(dirname "$0")/../$8.json"
 EOF
 chmod +x "$scratch/tools/cargo"
 preflight() {
-  GSP_TEST_GRAPHS="$scratch" PATH="$scratch/tools:$PATH" sh "$scratch/project/scripts/check-license-supplements.sh" \
+  PATH="$scratch/tools:$PATH" sh "$scratch/project/scripts/check-license-supplements.sh" \
     x86_64-unknown-linux-gnu aarch64-pc-windows-msvc
 }
 jq '.resolve.nodes[0].deps[0].dep_kinds[0].kind="build"' "$scratch/template.json" > "$scratch/x86_64-unknown-linux-gnu.json"
@@ -178,14 +178,14 @@ class LicenseContracts(unittest.TestCase):
                         self.vcs = copy.deepcopy(saved)
                     self.write_vcs()
 
-    def test_updater_osa_kit_uses_the_verified_objc2_notice(self):
+    def test_web_kit_uses_the_verified_objc2_notice(self):
         self.package.update(
-            name="objc2-osa-kit", version="0.3.2",
+            name="objc2-web-kit", version="0.3.2",
             license="Zlib OR Apache-2.0 OR MIT", repository="https://github.com/madsmtm/objc2",
         )
         self.vcs = {
             "git": {"sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"},
-            "path_in_vcs": "framework-crates/objc2-osa-kit",
+            "path_in_vcs": "framework-crates/objc2-web-kit",
         }
         self.write_vcs()
         self.assertIn((self.supplements / "objc2-upstream.txt").read_bytes(), self.notices())

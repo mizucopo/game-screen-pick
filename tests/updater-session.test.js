@@ -1,76 +1,74 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { element, fillSelection, start } from "./ui/desktop";
 
-const { check, invoke } = vi.hoisted(() => ({ check: vi.fn(), invoke: vi.fn() }));
+const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "3.4.5-rc.1" }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => true }));
-vi.mock("@tauri-apps/plugin-updater", () => ({ check }));
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal()),
+  invoke,
+  isTauri: () => true,
+  Resource: class {
+    async close() {}
+  },
+}));
 
-let offer;
+const gear = () => document.querySelector(".app-bar .gui-icon");
+const settings = () => document.querySelector(".gui-settings");
+const version = () => document.querySelector(".gui-version button");
+const offer = { rid: 7, currentVersion: "3.4.5-rc.1", version: "4.0.0", skipped: false };
+let pending;
 beforeEach(async () => {
-  vi.resetModules();
-  vi.resetAllMocks();
-  const page = readFileSync("index.html", "utf8");
-  document.body.innerHTML = new DOMParser().parseFromString(page, "text/html").body.innerHTML;
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value() {
-      this.open = true;
-    },
+  localStorage.clear();
+  pending = Promise.withResolvers();
+  invoke.mockReset().mockImplementation(async (command) => {
+    if (command === "check_update") return pending.promise;
+    if (command === "preflight")
+      return { id: 8, input_count: 1, transfers: [], input_files: ["one.mp4"] };
+    return null;
   });
-  invoke.mockImplementation(async (command) => command === "should_offer_update" || null);
-  check.mockReturnValue(
-    new Promise((resolve) => {
-      offer = resolve;
-    }),
+  await start();
+});
+afterEach(() => window.dispatchEvent(new Event("pagehide")));
+
+it("checks manually from the version badge and closes only the update above settings", async () => {
+  gear().click();
+  expect(version().textContent).toBe("v3.4.5-rc.1");
+  version().click();
+  pending.resolve({ ...offer, skipped: true });
+  await vi.waitFor(() => expect(document.querySelector("#app-update-dialog")?.open).toBe(true));
+  expect(invoke.mock.calls.filter(([command]) => command === "check_update")).toHaveLength(1);
+  expect(document.activeElement.textContent).toBe("あとで");
+  document.activeElement.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
   );
-  await import("../ui/app.js");
-  expect(check).toHaveBeenCalledOnce();
+  expect(document.querySelector("#app-update-dialog")).toBeNull();
+  expect(settings().open).toBe(true);
+  expect(invoke).not.toHaveBeenCalledWith("download_update", expect.anything());
 });
 
-async function finishUpdateCheck() {
-  offer({ rid: 7, currentVersion: "1.0.0", version: "2.0.0" });
-  await vi.waitFor(() =>
-    expect(invoke).toHaveBeenCalledWith("should_offer_update", expect.anything()),
-  );
-  return document.querySelector("#tauri-updater-title");
-}
-
-it("shows the running version in settings before and after the update check returns", async () => {
-  document.querySelector("[data-settings]").click();
-  const footer = document.querySelector("#settings-dialog .dialog-footer");
-  expect(footer.textContent).toContain("バージョン 3.4.5-rc.1");
-  expect(await finishUpdateCheck()).toBeNull();
-  expect(footer.textContent).toContain("バージョン 3.4.5-rc.1");
+it("defers a late offer until the selection confirmation closes and preserves inputs", async () => {
+  fillSelection();
+  element("selection-form").requestSubmit();
+  await vi.waitFor(() => expect(document.querySelector(".gui-confirm")?.open).toBe(true));
+  pending.resolve(offer);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(document.querySelector("#app-update-dialog")).toBeNull();
+  document.querySelector(".gui-confirm [autofocus]").click();
+  await vi.waitFor(() => expect(document.querySelector("#app-update-dialog")?.open).toBe(true));
+  expect(element("game-context").value).toBe("game");
+  expect(invoke).not.toHaveBeenCalledWith("run_selection", expect.anything());
 });
 
-it.each(["game-context", "input-video", "model"])(
-  "keeps edits to %s when a startup update arrives late",
-  async (id) => {
-    const field = document.getElementById(id);
-    if (id === "model") document.querySelector("[data-settings]").click();
-    field.value = "input in progress";
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(await finishUpdateCheck()).toBeNull();
-    if (id === "model") {
-      const dialog = document.getElementById("settings-dialog");
-      dialog.open = false;
-      dialog.dispatchEvent(new Event("close"));
-      expect(document.getElementById("tauri-updater-title")).toBeNull();
-    }
-    expect(field.value).toBe("input in progress");
-  },
-);
-
-it.each([null, "/fixtures/video.mp4"])(
-  "resumes after the picker only when no path was selected (%s)",
-  async (path) => {
-    invoke.mockResolvedValueOnce(path);
-    const picker = document.querySelector('[data-target="input-video"]');
-    picker.click();
-    await vi.waitFor(() => expect(picker.disabled).toBe(false));
-    expect(document.getElementById("input-video").value).toBe(path ?? "");
-    expect(Boolean(await finishUpdateCheck())).toBe(path === null);
-  },
-);
+it("waits for the folder picker and keeps the chosen path when dismissed", async () => {
+  const picked = Promise.withResolvers();
+  invoke.mockReturnValueOnce(picked.promise);
+  document.querySelector('[data-target="input-directory"]').click();
+  pending.resolve(offer);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(document.querySelector("#app-update-dialog")).toBeNull();
+  picked.resolve("/movies");
+  await vi.waitFor(() => expect(document.querySelector("#app-update-dialog")?.open).toBe(true));
+  document.querySelector("#app-update-dialog [autofocus]").click();
+  expect(element("input-directory").value).toBe("/movies");
+});

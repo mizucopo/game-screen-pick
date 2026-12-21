@@ -67,31 +67,32 @@ impl Helper {
             return executable;
         }
         static COMPILED: OnceLock<tempfile::TempDir> = OnceLock::new();
-        let supplied = std::env::var_os("GAME_SCREEN_PICK_PROCESS_HELPER").map(PathBuf::from);
-        let compiled = || {
-            COMPILED
-                .get_or_init(|| {
-                    let directory = tempfile::tempdir().unwrap();
-                    let source = directory.path().join("fixture.rs");
-                    std::fs::write(&source, include_str!("process_fixture.rs")).unwrap();
-                    let output =
-                        Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
-                            .args(["--edition=2024", "-o"])
-                            .arg(directory.path().join("process-fixture.exe"))
-                            .arg(source)
-                            .output()
-                            .expect("Rust compiler is required for native process fixtures");
-                    assert!(
-                        output.status.success(),
-                        "cannot compile process fixture: {}",
-                        String::from_utf8_lossy(&output.stderr)
-                    );
-                    directory
-                })
-                .path()
-                .join("process-fixture.exe")
-        };
-        std::fs::copy(supplied.unwrap_or_else(compiled), &executable).unwrap();
+        let compiled = COMPILED
+            .get_or_init(|| {
+                let directory = tempfile::tempdir().unwrap();
+                let source = directory.path().join("fixture.rs");
+                std::fs::write(&source, include_str!("process_fixture.rs")).unwrap();
+                let mut compiler =
+                    Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
+                if let Some(target) = std::env::var_os("NATIVE_PR_TARGET") {
+                    compiler.arg("--target").arg(target);
+                }
+                let output = compiler
+                    .args(["--edition=2024", "-o"])
+                    .arg(directory.path().join("process-fixture.exe"))
+                    .arg(source)
+                    .output()
+                    .expect("Rust compiler is required for native process fixtures");
+                assert!(
+                    output.status.success(),
+                    "cannot compile process fixture: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                directory
+            })
+            .path()
+            .join("process-fixture.exe");
+        std::fs::copy(compiled, &executable).unwrap();
         executable
     }
 }

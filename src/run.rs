@@ -346,7 +346,7 @@ impl Session {
         let inputs = discover_inputs(&input)?;
         ensure!(
             expected_inputs.is_none_or(|expected| expected == inputs),
-            "録画の一覧が変更されました。もう一度事前確認してください。"
+            "録画の一覧が変更されました。もう一度「選定を開始」を押してください。"
         );
         validate_inputs(&inputs)?;
         let output = Output::prepare(

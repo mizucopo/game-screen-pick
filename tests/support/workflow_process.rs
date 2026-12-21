@@ -1,6 +1,7 @@
 //! A private test child keeps each workflow's environment and working directory
 //! isolated. The installed desktop binary has no command-line selection entry.
 use std::{
+    io::Seek,
     path::Path,
     process::Command,
     sync::{
@@ -20,8 +21,6 @@ use game_screen_pick::{
 };
 use serde::{Deserialize, Serialize};
 
-const REQUEST: &str = "GAME_SCREEN_PICK_WORKFLOW_TEST_REQUEST";
-
 #[derive(Deserialize, Serialize)]
 pub struct Case {
     pub generated: bool,
@@ -32,22 +31,23 @@ pub struct Case {
 }
 
 pub fn command(root: &Path, case: Case) -> Command {
+    let mut request = tempfile::tempfile().unwrap();
+    serde_json::to_writer(&mut request, &case).unwrap();
+    request.rewind().unwrap();
     let mut child = Command::new(std::env::current_exe().expect("current test binary"));
-    child
-        .current_dir(root)
-        .env(REQUEST, serde_json::to_string(&case).unwrap())
-        .env_remove("GAME_SCREEN_PICK_BRAVE_API_KEY")
-        .env_remove("GAME_SCREEN_PICK_API_KEY")
-        .args(["--exact", "workflow_process::run_child", "--nocapture"]);
+    child.current_dir(root).stdin(request).args([
+        "--ignored",
+        "--exact",
+        "workflow_process::run_child",
+        "--nocapture",
+    ]);
     child
 }
 
 #[test]
+#[ignore = "workflow child accepts one test case on stdin"]
 fn run_child() {
-    let Ok(raw) = std::env::var(REQUEST) else {
-        return;
-    };
-    let case: Case = serde_json::from_str(&raw).unwrap();
+    let case: Case = serde_json::from_reader(std::io::stdin().lock()).unwrap();
     let cancelled = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     signal_hook::flag::register(libc::SIGINT, cancelled.clone()).unwrap();

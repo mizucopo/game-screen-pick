@@ -25,7 +25,7 @@ export function initGpuAssistance(
     if (!automatic) return;
     generation++;
     toggle.checked = false;
-    display("「初期値に戻す」で指定した FFmpeg を起動して確認します。確認までは CPU を使います。");
+    display("「初期値に戻す」で指定した ffmpeg を起動して確認します。確認までは CPU を使います。");
   }
 
   async function detect(): Promise<void> {

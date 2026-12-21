@@ -659,7 +659,7 @@ fn probe_output_is_bounded_and_child_diagnostics_are_secret_free() {
     tools.ffprobe = script(
         directory.path(),
         "failing probe",
-        "printf 'GAME_SCREEN_PICK_API_KEY=secret-example-value' >&2\nexit 1",
+        "printf 'api_key=secret-example-value' >&2\nexit 1",
     );
     let message = tools
         .probe(&fixture("01-blocks.mkv"), &cancelled)

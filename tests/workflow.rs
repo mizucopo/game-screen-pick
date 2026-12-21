@@ -17,6 +17,9 @@ use serde_json::{Value, json};
 #[path = "support/evidence.rs"]
 mod evidence;
 
+#[path = "support/qa.rs"]
+mod qa;
+
 #[cfg(windows)]
 #[path = "support/process_helper.rs"]
 mod process_helper;
@@ -489,22 +492,23 @@ fn require_success(output: &std::process::Output) -> Value {
 }
 
 #[test]
-fn desktop_extraction_matches_fixture_and_selection_keeps_unowned_output() {
-    use game_screen_pick::desktop::ExtractRequest;
+fn extraction_matches_fixture_and_selection_keeps_unowned_output() {
+    use game_screen_pick::{extraction::extract, media::MediaTools};
 
     let root = tempfile::tempdir().unwrap();
     let root_path = root.path().canonicalize().unwrap();
     let ai = evidence_ai();
     let brave = brave();
     setup(&root_path, &ai, &brave, "sampled_frames", true);
-    let request = serde_json::from_value::<ExtractRequest>(json!({
-        "input_video": root_path.join("input/blocks.mkv"),
-        "output_directory": root_path.join("extracted"),
-        "at": 1.0,
-        "context_seconds": 0.25,
-    }))
+    extract(
+        &root_path.join("input/blocks.mkv"),
+        &root_path.join("extracted"),
+        1.0,
+        Some(0.25),
+        &MediaTools::default(),
+        &AtomicBool::new(false),
+    )
     .unwrap();
-    request.run(&AtomicBool::new(false), &|_| {}).unwrap();
     let record: Value =
         serde_json::from_slice(&fs::read(root.path().join("extracted/extraction.json")).unwrap())
             .unwrap();
@@ -615,8 +619,8 @@ fn workflow_evidence_matrix_checks_pixels_labels_events_and_zero_call_warm() {
                 if cold_metrics["peak_memory"]["status"] == "measured" {
                     assert!(cold_metrics["peak_memory"]["bytes"].as_u64().unwrap() > 0);
                 }
-                if let Some(qa) = std::env::var_os("GSP_QA_DIR") {
-                    let destination = std::path::PathBuf::from(qa).join(format!(
+                if let Some(qa) = qa::directory() {
+                    let destination = qa.join(format!(
                         "cli-{method}-{}-{}",
                         if multiple { "multiple" } else { "single" },
                         if generated {
@@ -737,8 +741,8 @@ fn workflow_resume_reuses_committed_media_and_context_and_matches_clean_cold() {
                     "resumed artifacts must match clean cold byte for byte"
                 );
                 assert!(resume_calls.0 < ai.calls() - before_clean);
-                if let Some(qa) = std::env::var_os("GSP_QA_DIR") {
-                    let destination = std::path::PathBuf::from(qa).join(format!(
+                if let Some(qa) = qa::directory() {
+                    let destination = qa.join(format!(
                         "resume-{method}-{}-{}",
                         if multiple { "multiple" } else { "single" },
                         if generated {
@@ -1265,21 +1269,16 @@ fn missing_brave_credentials_fail_before_input_probe() {
     let brave = brave();
     setup(root.path(), &ai, &brave, "sampled_frames", true);
     let config = root.path().join("config.toml");
-    let source = fs::read_to_string(&config)
-        .unwrap()
-        .replace("api_key = \"search-secret\"\n", "");
-    fs::write(&config, source).unwrap();
+    let source = fs::read_to_string(&config).unwrap();
+    fs::write(&config, source.replace("api_key = \"search-secret\"\n", "")).unwrap();
     let rejected = invoke(root.path(), true, false, true);
     assert_eq!(rejected.status.code(), Some(1));
     let diagnostic = String::from_utf8_lossy(&rejected.stderr);
     assert!(diagnostic.contains("Brave API key is required"));
     assert!(!diagnostic.contains("FFprobe"));
     assert_eq!((ai.calls(), brave.calls()), (0, 0));
-    let invalid = workflow_command(root.path(), true, "Example Game", 2, false)
-        .env("PATH", "")
-        .env("GAME_SCREEN_PICK_BRAVE_API_KEY", "bad\r\nsecret")
-        .output()
-        .unwrap();
+    fs::write(&config, source.replace("search-secret", r"bad\r\nsecret")).unwrap();
+    let invalid = invoke(root.path(), true, false, true);
     assert_eq!(invalid.status.code(), Some(1));
     let diagnostic = String::from_utf8_lossy(&invalid.stderr);
     assert!(diagnostic.contains("invalid Brave authentication header"));
@@ -1636,6 +1635,73 @@ fn unconfirmed_search_and_unowned_output_fail_before_all_external_operations() {
         fs::read(root.path().join("output/unknown.txt")).unwrap(),
         b"preserve user file"
     );
+}
+
+/// Reuse the pixel- and timestamp-checking fixture for the packaged WebView.
+#[test]
+#[ignore = "started by tests/gui-launch.py for the lifetime of the GUI smoke"]
+fn desktop_smoke_server() {
+    let ai = Server::new(|header, body| {
+        assert!(!header.to_ascii_lowercase().contains("authorization:"));
+        evidence::verify_request(body).unwrap();
+        fixed_answer(header, body, &|_| false)
+    });
+    println!(
+        "\nDesktop smoke port {}",
+        ai.url.rsplit_once(':').unwrap().1
+    );
+    std::io::stdout().flush().unwrap();
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+    assert!(ai.calls() >= 2, "expected both assessment phases");
+}
+
+#[test]
+fn desktop_connection_tests_limit_data_and_enforce_search_contract() {
+    use game_screen_pick::desktop::{test_ai_connection, test_brave_connection};
+
+    let root = tempfile::tempdir().unwrap();
+    let ai = Server::new(|header, body| {
+        assert!(header.starts_with("GET /v1/models "));
+        assert!(
+            header
+                .to_ascii_lowercase()
+                .contains("authorization: bearer fixture-api-secret")
+        );
+        assert!(body.is_null());
+        json!({"data":[{"id":"fixture-vision"}]})
+    });
+    let brave = Server::new(|header, _| {
+        assert!(header.starts_with("GET /res/v1/web/search?"));
+        assert!(header.contains("Tetris"));
+        assert!(
+            header
+                .to_ascii_lowercase()
+                .contains("x-subscription-token: search-secret")
+        );
+        json!({"web":{"results":[{"title":"Tetris","url":"https://example.test/game",
+            "description":"Colored puzzle blocks fill the grid"}]}})
+    });
+    setup(root.path(), &ai, &brave, "sampled_frames", false);
+    let config: Value =
+        toml::from_str(&fs::read_to_string(root.path().join("config.toml")).unwrap()).unwrap();
+    let mut connection = config["ai"].clone();
+    let mut search = config["brave"].clone();
+
+    assert!(test_ai_connection(serde_json::from_value(connection.clone()).unwrap()).is_err());
+    search["quota_stop_confirmed"] = json!(false);
+    assert!(test_brave_connection(serde_json::from_value(search.clone()).unwrap()).is_err());
+    assert_eq!((ai.calls(), brave.calls()), (0, 0));
+
+    connection["api_key"] = json!("fixture-api-secret");
+    search["quota_stop_confirmed"] = json!(true);
+    test_ai_connection(serde_json::from_value(connection.clone()).unwrap()).unwrap();
+    test_brave_connection(serde_json::from_value(search).unwrap()).unwrap();
+    assert_eq!((ai.calls(), brave.calls()), (1, 2));
+
+    connection["model"] = json!("another-model");
+    let error = test_ai_connection(serde_json::from_value(connection).unwrap()).unwrap_err();
+    assert!(!format!("{error:#}").contains("fixture-api-secret"));
+    assert_eq!((ai.calls(), brave.calls()), (2, 2));
 }
 
 #[test]

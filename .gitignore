@@ -1,4 +1,21 @@
-# Local configuration and secrets
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# Environment/Secrets Variables
 .env
 .secrets
 config/*
@@ -9,12 +26,39 @@ config/*
 .game-screen-pick-cache/
 .game-screen-pick-cache-rust/
 .gsp-output-locks/
-target/
-dist/
-node_modules/
 
-# Editor and OS
+# Testing
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Distribution
+build/
+dist/
+
+# Rust
+target/
+src-tauri/gen/schemas/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Coverage
+coverage/
+
+# Ansible runtime state
+.ansible/tmp/
+.ansible/cp/
+
+# macOS
 .DS_Store
+
+# VS Code
 *.code-workspace
 
 # Superpowers docs

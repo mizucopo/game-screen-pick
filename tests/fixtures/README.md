@@ -86,7 +86,7 @@ cache の bytes/schema を先取りせず、Rust run 自身が作った checkpoi
    ```sh
    rustc --edition=2024 --deny warnings tests/fixture_inputs.rs -o /tmp/generate-gsp-fixtures
    /tmp/generate-gsp-fixtures /tmp/gsp-fixtures-candidate
-   GSP_FIXTURES=/tmp/gsp-fixtures-candidate sh tests/check-fixtures.sh
+   sh tests/check-fixtures.sh /tmp/gsp-fixtures-candidate
    ```
 
 3. 新旧入力の内容・PTS・向きと影響する抽出/選定テストを確認する。

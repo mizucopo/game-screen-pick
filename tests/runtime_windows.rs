@@ -157,7 +157,10 @@ max_attempts = 1
 fn config(helper: &Helper, start: &str, stop: &str) -> RuntimeConfig {
     RuntimeConfig {
         backend: RuntimeBackend::Vllm,
-        start_command: vec![helper.executable(start).to_str().unwrap().to_owned()],
+        start_command: vec![
+            helper.executable(start).to_str().unwrap().to_owned(),
+            "{session}".into(),
+        ],
         stop_command: vec![
             helper.executable(stop).to_str().unwrap().to_owned(),
             "{pid}".into(),

@@ -109,7 +109,7 @@ fn main() {
             fs::write(output, b"partial").unwrap();
             fs::write(directory.join("partial-path"), output).unwrap();
             if mode == "media-fail" {
-                eprintln!("GAME_SCREEN_PICK_API_KEY=fixture-secret-never-print");
+                eprintln!("api_key=fixture-secret-never-print");
                 std::process::exit(9);
             }
             fs::write(
@@ -145,15 +145,12 @@ fn main() {
                 descendant(directory, "runtime-descendant");
             }
             fs::write(
-                directory.join("started"),
-                std::env::var("GAME_SCREEN_PICK_RUNTIME_SESSION").unwrap(),
-            )
-            .unwrap();
-            fs::write(
                 directory.join("runtime-leader"),
                 std::process::id().to_string(),
             )
             .unwrap();
+            assert!(Path::new(&arguments[0]).is_dir());
+            fs::write(directory.join("started"), &arguments[0]).unwrap();
             if matches!(mode, "runtime-exit" | "runtime-exit-alone") {
                 std::process::exit(7);
             }
@@ -164,7 +161,7 @@ fn main() {
         "runtime-stop" | "runtime-stop-hang" => {
             assert_eq!(
                 arguments[1],
-                std::env::var("GAME_SCREEN_PICK_RUNTIME_SESSION").unwrap()
+                fs::read_to_string(directory.join("started")).unwrap()
             );
             fs::write(directory.join("stopped"), arguments.join("\n")).unwrap();
             if mode == "runtime-stop-hang" {

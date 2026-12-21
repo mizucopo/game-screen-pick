@@ -28,8 +28,9 @@ pub enum RuntimeBackend {
 }
 
 /// No commands means use the existing endpoint without management or readiness
-/// operations. Managed start must remain foreground. Stop must target only the
-/// supplied `{pid}` and private `{session}`; both must be complete argv entries.
+/// operations. Managed start must remain foreground and may take `{session}`.
+/// Stop must target the supplied `{pid}` and the same private `{session}`.
+/// Each placeholder is a complete argv entry.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeConfig {
@@ -350,7 +351,6 @@ fn command(argv: &[String], token: &str, pid: Option<u32>) -> Command {
         }
     }));
     command
-        .env("GAME_SCREEN_PICK_RUNTIME_SESSION", token)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

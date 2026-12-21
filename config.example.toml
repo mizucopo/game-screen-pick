@@ -11,8 +11,7 @@ model = "YOUR_SERVED_MODEL" # 使用する model を明示
 inference_level = "none" # none / low / medium / high を明示
 timeout_seconds = 900 # 1〜3600 の整数
 cache_revision = "1" # model 重み・server 設定が変わったら更新
-# api_key = "YOUR_API_KEY"
-# 非空の api_key を優先し、なければ GAME_SCREEN_PICK_API_KEY を使用します。
+# api_key = "YOUR_API_KEY" # 認証が必要な接続先だけ指定します。
 # 推論レベルと画像・動画への対応は backend / model ごとの確認が必要です。
 
 # 共通 client を呼ぶには server/model の契約を明示します。
@@ -40,7 +39,7 @@ max_attempts = 3 # JSON/schema/用途契約の修正試行。通信失敗は再�
 # ゲームの文脈を直接入力するときは、以下の検索設定・契約・認証は不要です。
 # ゲーム名から生成する場合は docs/brave-search.md を読み、適用契約を確認してから以下を設定します。
 # [brave]
-# api_key = "YOUR_BRAVE_API_KEY" # なければ GAME_SCREEN_PICK_BRAVE_API_KEY
+# api_key = "YOUR_BRAVE_API_KEY" # Brave 検索の実行に必要です。
 # timeout_seconds = 30
 # max_response_bytes = 1048576
 # result_count = 5 # 1〜20。固定2検索、agent loopなし
@@ -61,5 +60,5 @@ max_attempts = 3 # JSON/schema/用途契約の修正試行。通信失敗は再�
 # stop_command = ["/absolute/path/stop-wrapper", "{pid}", "{session}"]
 # command_timeout_seconds = 30 # 1〜300
 # startup_timeout_seconds = 300 # 1〜3600
-# wrapperは指定pid/sessionだけを管理し、秘密情報をstdout/stderrへ出さないこと。
+# wrapperは指定pid/sessionだけを管理し、秘密情報を引数やstdout/stderrへ出さないこと。
 # shell変数や~は展開しません。daemon化・global stop・自動installはしません。

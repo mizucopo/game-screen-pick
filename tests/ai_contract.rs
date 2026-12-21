@@ -317,6 +317,35 @@ fn constructor_has_no_http_and_requires_an_explicit_usable_protocol() {
 }
 
 #[test]
+fn loopback_inference_without_a_key_omits_authorization() {
+    let mock = Mock::new(|_, _| success());
+    let config = configuration_with_key(&mock, "vllm", "  ");
+    let client = OpenAiClient::new(&config).unwrap();
+    assert_eq!(client.generate(&request(), validate_ids).unwrap(), valid());
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        !requests[0]
+            .headers
+            .to_ascii_lowercase()
+            .contains("authorization:")
+    );
+}
+
+#[test]
+fn rejected_unauthenticated_inference_reports_the_missing_key_without_retry() {
+    let mock = Mock::new(|_, _| Reply {
+        status: 401,
+        ..Reply::bytes(b"RESPONSE_PRIVATE_MARKER".to_vec())
+    });
+    let client = OpenAiClient::new(&configuration_with_key(&mock, "vllm", "")).unwrap();
+    let message = error(&client, &request());
+    assert!(message.contains("HTTP status 401"));
+    assert!(message.contains("API key is not set"));
+    assert_eq!(mock.requests().len(), 1);
+}
+
+#[test]
 fn backend_and_reasoning_settings_switch_through_the_same_json_boundary() {
     for backend in ["strata", "vllm"] {
         let expected_backend = backend.to_owned();

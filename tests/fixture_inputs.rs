@@ -17,10 +17,19 @@ const IMAGES: [&str; 4] = [
     "rgb-grid.png",
 ];
 
+fn sibling(name: &str) -> PathBuf {
+    Path::new(option_env!("CARGO_MANIFEST_DIR").unwrap_or(""))
+        .join(file!())
+        .with_file_name(name)
+}
+
 fn root() -> PathBuf {
-    std::env::var_os("GSP_FIXTURES")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("tests/fixtures"))
+    // check-fixtures.sh runs the standalone test inside the requested corpus.
+    if cfg!(test) && option_env!("CARGO_MANIFEST_DIR").is_none() {
+        PathBuf::from(".")
+    } else {
+        sibling("fixtures")
+    }
 }
 
 fn rows(file: &str) -> Vec<Vec<String>> {
@@ -436,7 +445,8 @@ fn fixture_contract(responses: &[u8]) -> std::process::Output {
     let mut child = jq()
         .args(["-se", "--slurpfile", "scenarios"])
         .arg(root().join("scenarios.json"))
-        .args(["-f", "tests/fixture_contract.jq"])
+        .arg("-f")
+        .arg(sibling("fixture_contract.jq"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -8,10 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 
-use crate::{
-    media::MediaTools,
-    storage::{checked_path, digest_file_cancelled},
-};
+use crate::{media::MediaTools, storage::checked_path};
 
 #[derive(Debug, Serialize)]
 pub struct ExtractionRecord {
@@ -27,8 +24,6 @@ pub struct ExtractionFrame {
     pub actual_seconds: f64,
     pub width: u32,
     pub height: u32,
-    #[serde(skip)]
-    pub(crate) sha256: String,
 }
 
 struct NewOutput {
@@ -134,16 +129,13 @@ pub fn extract(
             .create_new(true)
             .open(&path)?;
         owned.files.push(path);
-        let source = frame.path();
-        io::copy(&mut fs::File::open(&source)?, &mut file)?;
-        let (_, sha256) = digest_file_cancelled(&source, cancelled, |_| {})?;
+        io::copy(&mut fs::File::open(frame.path())?, &mut file)?;
         record.frames.push(ExtractionFrame {
             file: name.to_owned(),
             requested_seconds: frame.requested_seconds,
             actual_seconds: frame.actual_seconds,
             width: frame.width,
             height: frame.height,
-            sha256,
         });
     }
     let path = output.join("extraction.json");

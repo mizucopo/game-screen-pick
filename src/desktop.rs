@@ -4,6 +4,7 @@ use std::{
     io::Cursor,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, anyhow, ensure};
@@ -12,9 +13,10 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    ai::OpenAiClient,
+    brave::{BraveClient, BraveConfig},
     config::{Config, ConnectionSettings, SelectionConfig},
     domain::{GameInput, SelectionMethod},
-    extraction,
     media::{MediaTools, discover_inputs},
     output::{Output, RecoveryPending},
     run::{RunPaths, Session, validate_inputs},
@@ -52,7 +54,7 @@ pub struct SelectionRequest {
     context_delta_seconds: Option<f64>,
     semantic_chunk_seconds: Option<f64>,
     connection: ConnectionSettings,
-    brave: Option<crate::brave::BraveConfig>,
+    brave: Option<BraveConfig>,
 }
 
 #[derive(Serialize)]
@@ -131,7 +133,7 @@ impl SelectionRequest {
                 config
                     .brave
                     .as_ref()
-                    .context("ゲーム名検索には、接続設定・詳細設定で確認済みの Brave 契約を指定してください。")?
+                    .context("ゲーム名検索には、設定で確認済みの Brave 契約を指定してください。")?
                     .validate_search_contract()?;
                 crate::inference::preflight_selection("", semantic, protocol.max_request_bytes)
                     .context("selection request exceeds configured byte limit")?;
@@ -302,7 +304,7 @@ impl PreparedSelection {
         progress(Stage::Complete.into());
         Ok(DesktopResult {
             output_directory: self.paths.output_directory,
-            gpu_status: Some(gpu_status),
+            gpu_status,
             frames,
         })
     }
@@ -346,8 +348,7 @@ struct PublishedFrame {
 pub struct DesktopResult {
     pub output_directory: PathBuf,
     frames: Vec<ResultFrame>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    gpu_status: Option<String>,
+    gpu_status: String,
 }
 
 impl DesktopResult {
@@ -359,7 +360,6 @@ impl DesktopResult {
             .find(|frame| frame.file == file)
             .context("image is not in the current result")?;
         let directory = checked_path(&self.output_directory)?;
-        // Both normal 32 MP PNGs and quality-95 JPEGs can exceed 64 MiB.
         let image = read_regular(
             &directory.join(file),
             crate::quality::MAX_SELECTED_JPEG_BYTES,
@@ -370,7 +370,7 @@ impl DesktopResult {
         );
         let mut reader = ImageReader::new(Cursor::new(image)).with_guessed_format()?;
         ensure!(
-            matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)),
+            reader.format() == Some(ImageFormat::Jpeg),
             "unsupported result image"
         );
         let mut limits = image::Limits::default();
@@ -401,56 +401,31 @@ impl DesktopResult {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ExtractRequest {
-    input_video: PathBuf,
-    output_directory: PathBuf,
-    at: f64,
-    context_seconds: Option<f64>,
-    ffmpeg_directory: Option<PathBuf>,
+const CONNECTION_TEST_SECONDS: u64 = 10;
+
+/// Explicit settings action. Check the model list without sending a prompt or starting a runtime.
+pub fn test_ai_connection(connection: ConnectionSettings) -> Result<()> {
+    let config = connection.validate()?;
+    ensure!(
+        config.api_key().is_some(),
+        "AI の API キーを入力してください。"
+    );
+    let client = OpenAiClient::new(&config)?;
+    let deadline = Instant::now() + Duration::from_secs(CONNECTION_TEST_SECONDS);
+    ensure!(
+        client.is_ready(deadline)?,
+        "AI サーバーに接続できません。接続先と起動状態を確認してください。"
+    );
+    Ok(())
 }
 
-impl ExtractRequest {
-    pub fn run(self, cancelled: &AtomicBool, progress: &dyn Fn(Progress)) -> Result<DesktopResult> {
-        let input = absolute_path(&self.input_video)?;
-        let output_directory = absolute_path(&self.output_directory)?;
-        let tools = media_tools(self.ffmpeg_directory.as_deref())?;
-        progress(Stage::Extracting.into());
-        let record = extraction::extract(
-            &input,
-            &output_directory,
-            self.at,
-            self.context_seconds,
-            &tools,
-            cancelled,
-        )?;
-        let frames = record
-            .frames
-            .into_iter()
-            .map(|frame| ResultFrame {
-                source: record.source.clone(),
-                reason: format!(
-                    "{}（要求時刻 {:.3} 秒）",
-                    match frame.file.as_str() {
-                        "before.png" => "前の位置",
-                        "after.png" => "後の位置",
-                        _ => "指定位置",
-                    },
-                    frame.requested_seconds
-                ),
-                sha256: frame.sha256,
-                file: frame.file,
-                seconds: frame.actual_seconds,
-            })
-            .collect();
-        progress(Stage::Complete.into());
-        Ok(DesktopResult {
-            output_directory,
-            gpu_status: None,
-            frames,
-        })
-    }
+/// Explicit settings action. Use the normal contract, quota checks and two queries.
+/// Never send the user's game title or retain the results.
+pub fn test_brave_connection(mut brave: BraveConfig) -> Result<()> {
+    brave.validate_search_contract()?;
+    brave.timeout_seconds = brave.timeout_seconds.min(CONNECTION_TEST_SECONDS);
+    BraveClient::new(&brave)?.search("Tetris")?;
+    Ok(())
 }
 
 pub use crate::media::gpu::Availability as GpuAvailability;
@@ -460,7 +435,7 @@ pub fn probe_gpu_assistance(
     cancelled: &AtomicBool,
 ) -> Result<GpuAvailability> {
     let tools = media_tools(directory)?;
-    ensure!(tools.ffmpeg.is_absolute(), "FFmpeg が見つかりません。");
+    ensure!(tools.ffmpeg.is_absolute(), "ffmpeg が見つかりません。");
     crate::media::gpu::detect(&tools, cancelled)
 }
 
@@ -471,10 +446,10 @@ fn media_tools(directory: Option<&Path>) -> Result<MediaTools> {
         ffprobe: path.join(exe("ffprobe")),
     };
     if let Some(directory) = directory {
-        let tools = from_directory(&absolute_path(directory).context("FFmpeg フォルダ")?);
+        let tools = from_directory(&absolute_path(directory).context("ffmpeg フォルダ")?);
         ensure!(
             tools.ffmpeg.is_file() && tools.ffprobe.is_file(),
-            "FFmpeg フォルダ内に ffmpeg と ffprobe が必要です。"
+            "ffmpeg フォルダ内に ffmpeg と ffprobe が必要です。"
         );
         return Ok(tools);
     }

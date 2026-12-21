@@ -1,25 +1,3 @@
-:root {
-  color-scheme: only light;
-  font:
-    15px/1.55 -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "Hiragino Sans",
-    "Yu Gothic UI",
-    sans-serif;
-  color: var(--ink);
-  background: var(--canvas);
-  --ink: #182340;
-  --muted: #536383;
-  --canvas: #f3f6fb;
-  --surface: #fff;
-  --border: #d7e0ef;
-  --control-border: #7e8eac;
-  --accent: #2c53cb;
-  --accent-hover: #203f9f;
-  --danger: #b3261e;
-}
-
 *,
 *::before,
 *::after {
@@ -29,61 +7,46 @@
   display: none !important;
 }
 body,
-h1,
-h2,
 h3,
 p,
-figure,
 dl,
 dd {
   margin: 0;
 }
 
-button,
-input,
+body.gui-main {
+  padding: 0;
+  gap: 0;
+  background: var(--gui-surface);
+}
+:where(input:not(.gui-input)),
 select,
 textarea {
   font: inherit;
-  color: var(--ink);
-  border: 1px solid var(--control-border);
-  border-radius: 0.55rem;
-  background: var(--surface);
+  color: var(--gui-text);
+  border: 1px solid var(--gui-control-line);
+  border-radius: 8px;
+  background: var(--gui-background);
+  min-width: 0;
+  min-height: var(--gui-icon-button);
+  padding: var(--gui-gap) 0.65rem;
 }
-
-button {
-  min-height: 2.65rem;
-  padding: 0.45rem 0.85rem;
-  cursor: pointer;
-}
-button:enabled:hover:not(.thumbnail) {
-  border-color: var(--accent);
-  background: #e8eeff;
-}
-button:disabled,
 input:disabled,
 select:disabled,
 textarea:disabled,
 .segments input:disabled + span {
-  cursor: default;
-  color: #5b6881;
-  background: #e8edf5;
-  border-color: var(--border);
-}
-input,
-select,
-textarea {
-  min-width: 0;
-  min-height: 2.65rem;
-  padding: 0.45rem 0.65rem;
+  color: var(--gui-disabled);
+  background: var(--gui-surface);
+  border-color: var(--gui-line);
 }
 input::placeholder,
 textarea::placeholder {
-  color: var(--muted);
+  color: var(--gui-muted);
   opacity: 1;
 }
 input[type="checkbox"],
 progress {
-  accent-color: var(--accent);
+  accent-color: var(--gui-primary);
 }
 textarea {
   resize: vertical;
@@ -97,71 +60,21 @@ fieldset {
 legend {
   padding: 0;
 }
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+header.app-bar {
+  padding: 0.75rem clamp(1rem, 2.5vw, 2rem);
+  border-bottom: 1px solid var(--gui-line);
+  background: var(--gui-background);
 }
-
-.primary,
-.app-bar button[aria-pressed="true"],
-.segments input:checked + span {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.primary {
-  font-weight: 750;
-  min-height: 2.9rem;
-}
-button.primary:enabled:hover,
-.app-bar button[aria-pressed="true"]:enabled:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-.app-bar button[aria-pressed="true"]:disabled,
-.segments input:checked:disabled + span {
-  background: var(--muted);
-  border-color: var(--muted);
-}
-
-.app-bar {
-  display: flex;
-  align-items: center;
-  min-height: 3.75rem;
-  padding: 0.55rem 1.45rem;
-  gap: 1.8rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.12rem;
-  font-weight: 720;
-  white-space: nowrap;
-}
-.app-bar nav {
-  display: flex;
-  gap: 0.35rem;
-}
-.app-bar button {
-  min-height: 2.15rem;
-  padding: 0.2rem 0.75rem;
-}
-
 .frame-mark {
   display: inline-block;
   flex: none;
   width: 1.3rem;
   height: 1.05rem;
+  color: var(--gui-primary);
   border: 1px solid currentColor;
   border-radius: 0.24rem;
-  color: var(--accent);
   position: relative;
 }
-
 .frame-mark::after {
   content: "";
   position: absolute;
@@ -172,18 +85,25 @@ button.primary:enabled:hover,
 
 main {
   display: grid;
-  grid-template-columns: clamp(20.5rem, 29vw, 24rem) minmax(0, 1fr);
-  min-height: calc(100vh - 3.75rem);
+  flex: 1;
+  grid-template-columns: clamp(20.5rem, 32.5vw, 26rem) minmax(0, 1fr);
+  padding: 1.25rem clamp(1rem, 2.5vw, 2rem);
+  gap: 1.25rem;
 }
 
-.settings {
-  padding: 1.55rem;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+.inputs,
+.results {
+  background: var(--gui-background);
+  border-radius: 1rem;
+  min-width: 0;
+}
+.inputs {
+  padding: 1.5rem;
 }
 .form-fields {
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gui-gap);
 }
 .form-fields > label,
 .segment-field legend,
@@ -195,24 +115,16 @@ main {
 .nested-field {
   margin-top: 0.75rem;
 }
-.form-fields > .primary {
+.form-fields > button.gui-primary {
+  width: 100%;
   min-height: 3.2rem;
-  margin-top: 0.4rem;
+  margin-top: 1rem;
 }
 .nested-field {
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gui-gap);
 }
-.side-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.85rem;
-}
-.side-actions button {
-  flex: 1 1 auto;
-}
-
 .path-field {
   display: flex;
   gap: 0.45rem;
@@ -227,7 +139,7 @@ main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: var(--gui-gap);
 }
 .folder-icon {
   display: inline-block;
@@ -252,7 +164,7 @@ main {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  color: var(--muted);
+  color: var(--gui-muted);
 }
 .unit-field input {
   width: 8rem;
@@ -261,10 +173,7 @@ main {
 .segments {
   display: flex;
   margin-top: 0.5rem;
-  padding: 0.18rem;
-  border: 1px solid var(--control-border);
-  background: var(--surface);
-  border-radius: 0.6rem;
+  gap: var(--gui-gap);
 }
 .segments label {
   flex: 1 1 0;
@@ -283,11 +192,18 @@ main {
 .segments span {
   display: block;
   padding: 0.43rem 0.25rem;
-  border: 1px solid transparent;
-  border-radius: 0.42rem;
+  border: 1px solid var(--gui-control-line);
+  background: var(--gui-surface);
+  border-radius: 8px;
+  font-weight: 650;
+}
+.segments input:checked + span {
+  color: var(--gui-on-color);
+  background: var(--gui-primary);
+  border-color: var(--gui-primary);
 }
 .segments input:focus-visible + span {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--gui-text);
   outline-offset: 1px;
 }
 
@@ -340,15 +256,15 @@ main {
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 1rem;
   padding: 0.7rem 0.85rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--gui-background);
+  border: 1px solid var(--gui-line);
   border-radius: 0 0 0.75rem 0.75rem;
 }
 .preview-meta dt,
 .run-summary dt {
-  font-size: 0.83rem;
+  font-size: var(--gui-note);
   font-weight: 650;
-  color: var(--muted);
+  color: var(--gui-muted);
 }
 .preview-meta dd,
 .run-summary dd,
@@ -367,13 +283,10 @@ main {
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
-  margin: 1rem 0 0.65rem;
-}
-.result-heading h1 {
-  font-size: 1.2rem;
+  margin-bottom: var(--gui-space);
 }
 #result-count {
-  color: var(--muted);
+  color: var(--gui-muted);
 }
 .thumbnails {
   display: flex;
@@ -393,15 +306,18 @@ main {
   aspect-ratio: 16 / 9;
   width: 100%;
   padding: 0;
+  cursor: pointer;
+  border: 1px solid var(--gui-control-line);
+  border-radius: 8px;
   background: #121418;
   overflow: hidden;
 }
 .thumbnail[aria-pressed="true"] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+  border-color: var(--gui-primary);
+  box-shadow: 0 0 0 2px var(--gui-primary);
 }
 .thumbnail:focus-visible {
-  outline-color: var(--ink);
+  outline-color: var(--gui-text);
   outline-offset: 1px;
 }
 .thumbnail img {
@@ -428,8 +344,7 @@ main {
   gap: 0.75rem;
   min-height: 5.05rem;
   padding: 0.9rem 1.45rem;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--gui-line);
 }
 .progress-status {
   display: flex;
@@ -443,21 +358,21 @@ main {
   margin-top: 0.33rem;
   width: 0.82rem;
   height: 0.82rem;
-  border: 2px solid var(--control-border);
+  border: 2px solid var(--gui-control-line);
   border-radius: 50%;
 }
 .status-icon[data-kind="active"] {
-  border-color: var(--accent);
-  border-right-color: var(--border);
+  border-color: var(--gui-primary);
+  border-right-color: var(--gui-line);
   animation: spin 1s linear infinite;
 }
 .status-icon[data-kind="success"] {
-  border-color: #08736c;
-  background: #08736c;
+  border-color: var(--gui-success);
+  background: var(--gui-success);
 }
 .status-icon[data-kind="error"] {
-  border-color: var(--danger);
-  background: var(--danger);
+  border-color: var(--gui-error);
+  background: var(--gui-error);
 }
 .status-copy {
   min-width: 0;
@@ -471,8 +386,8 @@ progress {
   margin-top: 0.35rem;
 }
 #failure,
-.dialog-error {
-  color: var(--danger);
+.settings-error {
+  color: var(--gui-error);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -487,86 +402,19 @@ progress {
   }
 }
 
-dialog {
-  padding: 0;
-  width: min(41rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
-  margin: auto;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
-  box-shadow: 0 1rem 4rem #18234033;
-}
-dialog::backdrop {
-  background: #18234066;
-}
-dialog form {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 2rem);
-}
-.dialog-header,
-.dialog-footer {
-  padding: 0.9rem 1.25rem;
-  background: var(--canvas);
-}
-.dialog-header {
-  border-bottom: 1px solid var(--border);
-}
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.65rem;
-  border-top: 1px solid var(--border);
-}
-.dialog-footer .primary {
-  min-width: 6rem;
-}
-#settings-dialog .dialog-footer {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.35rem;
-}
-#app-version {
-  white-space: nowrap;
-}
-.dialog-header h2 {
-  font-size: 1.2rem;
-}
-.dialog-body {
-  padding: 1.05rem 1.25rem;
-  overflow: auto;
-}
-.dialog-error {
-  padding: 0.5rem 1.25rem;
-}
-.dialog-body h3,
-.dialog-body summary {
-  font-size: 1rem;
-  font-weight: 700;
-}
-.dialog-body summary {
+summary {
   cursor: pointer;
+  font-weight: 650;
 }
-.settings-section + .settings-section {
-  margin-top: 1.1rem;
-  border-top: 1px solid var(--border);
-  padding-top: 1.1rem;
-}
-.settings-section > * + *,
 .protocol-fields > * + * {
-  margin-top: 0.5rem;
-}
-.settings-section > label:not(.check, .gpu-toggle) {
-  display: block;
+  margin-top: var(--gui-gap);
 }
 .gpu-toggle,
 .gpu-options {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--gui-gap);
 }
 .gpu-toggle {
   font-weight: 700;
@@ -580,7 +428,7 @@ dialog form {
   padding: 0.16rem;
   border: none;
   border-radius: 2rem;
-  background: var(--control-border);
+  background: var(--gui-control-line);
 }
 .gpu-toggle input::before {
   content: "";
@@ -588,23 +436,25 @@ dialog form {
   width: 1.18rem;
   height: 1.18rem;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--gui-background);
 }
 .gpu-toggle input:checked {
-  background: var(--accent);
+  background: var(--gui-primary);
 }
 .gpu-toggle input:checked::before {
   margin-left: auto;
 }
 .gpu-toggle:has(input:checked) + .gpu-options #gpu-state {
-  color: var(--accent);
+  color: var(--gui-primary);
 }
 .gpu-options button {
   flex: none;
-  font-size: 0.88rem;
+  font-size: var(--gui-note);
 }
-.settings-section > select {
-  width: 100%;
+.settings-grid > label,
+.brave-reference,
+.gui-section > select {
+  min-width: 0;
 }
 .settings-grid {
   display: grid;
@@ -639,8 +489,8 @@ dialog form {
   margin-bottom: 0.2rem;
 }
 .help {
-  color: var(--muted);
-  font-size: 0.88rem;
+  color: var(--gui-muted);
+  font-size: var(--gui-note);
 }
 .analysis-settings {
   margin-top: 0.5rem;
@@ -656,6 +506,12 @@ dialog form {
 .brave-reference {
   display: grid;
   gap: 0.28rem;
+}
+.run-details {
+  margin-top: var(--gui-space);
+}
+.run-details h3 {
+  font-size: var(--gui-heading);
 }
 .run-summary {
   display: grid;
@@ -675,10 +531,10 @@ dialog form {
 .notice {
   margin: 0.65rem 0;
   padding: 0.6rem 0.7rem;
-  border: 1px solid #c98937;
+  border: 1px solid var(--gui-warning);
   border-radius: 0.45rem;
   background: #fff6e5;
-  color: #8a4b08;
+  color: var(--gui-warning);
 }
 .transfers {
   padding-left: 1.3rem;
@@ -693,9 +549,10 @@ dialog form {
 
 @media (max-width: 780px) {
   main {
-    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: var(--gui-gap);
   }
-  .settings,
+  .inputs,
   .result-content,
   .result-footer {
     padding: 1rem;
@@ -708,33 +565,24 @@ dialog form {
   }
 }
 
-@media (max-width: 620px) {
-  .app-bar {
-    align-items: start;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.75rem 1rem;
-  }
-  .app-bar button {
-    padding-inline: 0.5rem;
-  }
+@media (max-width: 700px) {
   main {
-    display: block;
-  }
-  .settings {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
+    grid-template-columns: minmax(0, 1fr);
   }
   .preview {
     min-height: 10rem;
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 540px) {
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .dialog-body {
-    padding-inline: 0.85rem;
+  .gpu-options,
+  .path-field {
+    flex-wrap: wrap;
+  }
+  .path-field > input {
+    flex-basis: 8rem;
   }
 }

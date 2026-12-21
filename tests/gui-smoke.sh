@@ -22,4 +22,4 @@ if [[ $1 == x86_64-unknown-linux-gnu ]]; then
 fi
 sh scripts/inspect-binary.sh "$binary" "$1" "$scratch/report"
 cat "$scratch/report"
-"$python" -I tests/gui-launch.py "$2"
+"$python" -I tests/gui-launch.py "$2" --target "$1"

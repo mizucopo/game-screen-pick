@@ -93,7 +93,7 @@ pub(crate) fn detect(tools: &MediaTools, cancelled: &AtomicBool) -> Result<Avail
     check_cancelled(cancelled)?;
     Ok(Availability {
         available: false,
-        reason: "FFmpeg で GPU 抽出を確認できませんでした。",
+        reason: "ffmpeg で GPU 抽出を確認できませんでした。",
     })
 }
 

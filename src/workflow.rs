@@ -31,7 +31,6 @@ pub enum Stage {
     PrimaryAssessment,
     SecondaryAssessment,
     Publishing,
-    Extracting,
     Complete,
 }
 
