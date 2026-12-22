@@ -44,7 +44,7 @@
       "../target/tauri-evidence/BUILD-INFO.txt": "licenses/BUILD-INFO.txt"
     }
   },
-  "version": "4.0.0",
+  "version": "4.0.1",
   "plugins": {
     "updater": {
       "endpoints": [],
