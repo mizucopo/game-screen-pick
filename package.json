@@ -1,6 +1,6 @@
 {
   "name": "game-screen-pick",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Game Screen Pick",
   "private": true,
   "type": "module",
@@ -27,7 +27,7 @@
     "@tauri-apps/api": "~2.13.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "~2.13.0",
+    "@tauri-apps/cli": "~2.13.1",
     "@types/node": "^26.6.6",
     "jsdom": "^31.0.1",
     "oxlint": "^1.95.0",
