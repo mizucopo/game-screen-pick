@@ -25,6 +25,7 @@ const previewEmpty = element("preview-empty");
 
 let busy = false;
 let selectingPath = false;
+let testingConnections = 0;
 let refreshUpdater;
 let cancelling = false;
 let activeProgress = null;
@@ -151,11 +152,16 @@ function settingsError(error) {
 }
 
 async function testConnection(command, params) {
+  testingConnections++;
+  refreshUpdater?.();
   try {
     await invoke(command, params);
     return null;
   } catch (error) {
     return errorText(error);
+  } finally {
+    testingConnections--;
+    refreshUpdater?.();
   }
 }
 
@@ -534,7 +540,21 @@ async function initialize() {
     element("gpu-state"),
     element("ffmpeg-directory"),
   );
-  refreshUpdater = startUpdater(() => busy || selectingPath, { gui });
+  refreshUpdater = startUpdater(
+    () =>
+      busy ||
+      selectingPath ||
+      testingConnections > 0 ||
+      !!document.querySelector(".gui-confirm[open], .gui-notice[open]"),
+    { gui },
+  );
+  const refreshOnClose = () => queueMicrotask(() => refreshUpdater?.());
+  document.addEventListener("close", refreshOnClose, true);
+  window.addEventListener(
+    "pagehide",
+    () => document.removeEventListener("close", refreshOnClose, true),
+    { once: true },
+  );
 }
 
 void initialize().catch((error) =>
