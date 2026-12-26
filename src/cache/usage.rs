@@ -46,9 +46,9 @@ impl Activity {
 struct Usage {
     // Oldest first. A logical order also works with coarse filesystem clocks.
     groups: Vec<Group>,
-    // One known missing batch per retired workflow lets cache-only requests
-    // stop before extraction, even if a shared probe is still present.
-    missing_assessments: BTreeMap<String, String>,
+    // A different run can regenerate only part of a retired workflow.
+    // Remember all batch keys, without pinning the checkpoints themselves.
+    retired_assessments: BTreeMap<String, BTreeSet<String>>,
     bytes: Option<u64>,
 }
 
@@ -91,7 +91,13 @@ impl Cache {
             .filter(|group| group.workflow == workflow)
             .flat_map(|group| group.records.keys())
             .filter_map(|id| id.strip_prefix("assessments/"));
-        for id in known.chain(usage.missing_assessments.get(workflow).map(String::as_str)) {
+        let retired = usage
+            .retired_assessments
+            .get(workflow)
+            .into_iter()
+            .flatten()
+            .map(String::as_str);
+        for id in known.chain(retired) {
             ensure!(
                 self.record_path("assessments", id, false)?
                     .is_some_and(|path| path.is_file()),
@@ -207,7 +213,7 @@ impl Usage {
     fn observe(&mut self, workflow: &str, activity: Activity, mut complete: bool) {
         let skipped_analysis = activity.used.is_empty();
         if complete && !skipped_analysis {
-            self.missing_assessments.remove(workflow);
+            self.retired_assessments.remove(workflow);
         }
         let mut records = BTreeMap::new();
         // Hits can share a checkpoint with an older or interrupted run. A legacy
@@ -293,20 +299,23 @@ impl Usage {
             }
         }
         retire(&cache.root, &files, |path| fs::remove_file(path))?;
-        for group in &self.groups {
-            if victims.contains(&group.workflow)
-                && let Some(key) = group
-                    .records
-                    .keys()
-                    .filter(|id| references[id] == 0)
-                    .find_map(|id| id.strip_prefix("assessments/"))
-            {
-                self.missing_assessments
-                    .insert(group.workflow.clone(), key.to_owned());
+        self.groups.retain(|group| {
+            if !victims.contains(&group.workflow) {
+                return true;
             }
-        }
-        self.groups
-            .retain(|group| !victims.contains(&group.workflow));
+            // Include shared batches too: their remaining owner may be
+            // retired on a later run while this workflow is still absent.
+            let batches: BTreeSet<_> = group
+                .records
+                .keys()
+                .filter_map(|id| id.strip_prefix("assessments/").map(str::to_owned))
+                .collect();
+            if !batches.is_empty() {
+                self.retired_assessments
+                    .insert(group.workflow.clone(), batches);
+            }
+            false
+        });
         Ok(remaining)
     }
 }
@@ -428,6 +437,36 @@ mod tests {
         assert_eq!(finish(cache, "miss", 1, false), None);
         assert_eq!(finish(open(root.path()), "next", 1, true), None);
         assert!(!probe.exists());
+    }
+
+    #[test]
+    fn cache_only_requires_every_batch_after_partial_regeneration() {
+        let root = tempfile::tempdir().unwrap();
+        let mut a = open(root.path());
+        let batches = ["primary", "secondary"];
+        for name in batches {
+            write(&mut a, "assessments", name);
+        }
+        assert_eq!(finish(a, "a", u64::MAX, true), None);
+        assert_eq!(finish(open(root.path()), "other", 1, true), None);
+        let workflow = key(&"a").unwrap();
+        for name in batches {
+            let mut b = open(root.path());
+            let batch = write(&mut b, "assessments", name);
+            assert_eq!(finish(b, name, u64::MAX, true), None);
+            let mut check = open(root.path());
+            check.track_usage(true);
+            assert!(check.check_cached_assessments(&workflow).is_err());
+            fs::remove_file(batch).unwrap();
+        }
+        let mut b = open(root.path());
+        for name in batches {
+            write(&mut b, "assessments", name);
+        }
+        assert_eq!(finish(b, "complete", u64::MAX, true), None);
+        let mut check = open(root.path());
+        check.track_usage(true);
+        check.check_cached_assessments(&workflow).unwrap();
     }
 
     fn open(root: &Path) -> Cache {
