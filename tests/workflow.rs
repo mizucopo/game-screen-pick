@@ -1813,6 +1813,119 @@ fn desktop_preflight_and_cache_only_preserve_legacy_owned_output() {
     assert!(result.preview(file, 300).is_err());
 }
 
+fn desktop_cache_request(root: &Path, ai: &Server, brave: &Server) -> Value {
+    setup(root, ai, brave, "sampled_frames", false);
+    let config: Value =
+        toml::from_str(&fs::read_to_string(root.join("config.toml")).unwrap()).unwrap();
+    json!({
+        "input_directory": root.join("input"),
+        "output_directory": root.join("output"),
+        "cache_directory": root.join("cache"),
+        "count": 2,
+        "method": "sampled_frames",
+        "game_mode": "context",
+        "game_text": "Example Game",
+        "cache_only": false,
+        "connection": config["ai"],
+    })
+}
+
+#[test]
+fn desktop_cache_limit_validation_is_read_only_and_cache_only_miss_skips_probe() {
+    use game_screen_pick::{cache::NAMESPACE, desktop::SelectionRequest};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let ai = ai();
+    let brave = brave();
+    let mut request = desktop_cache_request(&root, &ai, &brave);
+    let source = root.join("input/blocks.mkv");
+    let original = fs::read(&source).unwrap();
+    request["cache_only"] = json!(true);
+    let max_gib = u64::MAX >> 30;
+    for invalid in [json!(0), json!(-1), json!(1.5), json!(max_gib + 1)] {
+        request["cache_limit_gib"] = invalid;
+        if let Ok(decoded) = serde_json::from_value::<SelectionRequest>(request.clone()) {
+            assert!(decoded.prepare().is_err());
+        }
+    }
+    request["cache_limit_gib"] = json!(max_gib);
+    // Preflight requires both paths. Neither file can run, so invoking a tool
+    // would report a process error instead of the expected cache-only miss.
+    for tool in ["ffmpeg", "ffprobe"] {
+        fs::write(
+            root.join(format!("{tool}{}", std::env::consts::EXE_SUFFIX)),
+            b"",
+        )
+        .unwrap();
+    }
+    request["ffmpeg_directory"] = json!(root);
+    let (prepared, _) = serde_json::from_value::<SelectionRequest>(request)
+        .unwrap()
+        .prepare()
+        .unwrap();
+    assert!(!root.join(".gsp-output-locks").exists());
+    assert!(!root.join("cache").exists());
+    let error = prepared
+        .run(&AtomicBool::new(false), &|_| {})
+        .err()
+        .unwrap();
+    assert!(format!("{error:#}").contains("cache-only"), "{error:#}");
+    assert!(!root.join("cache").join(NAMESPACE).join("probe").exists());
+    assert!(!root.join("output").exists());
+    assert_eq!(fs::read(source).unwrap(), original);
+    assert_eq!((ai.calls(), brave.calls()), (0, 0));
+}
+
+#[test]
+fn desktop_changed_limit_and_damaged_usage_index_keep_warm_output_usable() {
+    use game_screen_pick::{cache::NAMESPACE, desktop::SelectionRequest};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let ai = ai();
+    let brave = brave();
+    let mut request = desktop_cache_request(&root, &ai, &brave);
+    let select = |request| {
+        let (prepared, _) = serde_json::from_value::<SelectionRequest>(request)
+            .unwrap()
+            .prepare()
+            .unwrap();
+        serde_json::to_value(prepared.run(&AtomicBool::new(false), &|_| {}).unwrap()).unwrap()
+    };
+    let source = root.join("input/blocks.mkv");
+    let original = fs::read(&source).unwrap();
+    let cold = select(request.clone()); // Existing settings omit the limit.
+    let files = completed_files(&root);
+    let calls = (ai.calls(), brave.calls());
+    request["cache_only"] = json!(true);
+    request["cache_limit_gib"] = json!(1);
+    let warm = select(request.clone());
+    assert!(warm["gpu_status"].as_str().unwrap().contains("再利用"));
+    assert_eq!(warm["frames"], cold["frames"]);
+    assert!(warm["cache_warning"].is_null());
+
+    let index = fs::read_dir(root.join("cache").join(NAMESPACE).join("usage-v1"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    fs::write(&index, b"unknown data").unwrap();
+    let result = select(request);
+    assert_eq!(result["frames"], cold["frames"]);
+    assert!(
+        result["cache_warning"]
+            .as_str()
+            .unwrap()
+            .contains("キャッシュ")
+    );
+    assert_eq!(fs::read(index).unwrap(), b"unknown data");
+    assert_eq!(completed_files(&root), files);
+    assert_eq!(fs::read(source).unwrap(), original);
+    assert_eq!((ai.calls(), brave.calls()), calls);
+}
+
 #[test]
 fn desktop_gpu_fallback_preserves_selection_and_cpu_cache() {
     use game_screen_pick::desktop::SelectionRequest;

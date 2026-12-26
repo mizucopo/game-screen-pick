@@ -36,12 +36,18 @@ enum GameMode {
     Title,
 }
 
+fn default_cache_limit_gib() -> u64 {
+    16
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SelectionRequest {
     input_directory: PathBuf,
     output_directory: PathBuf,
     cache_directory: Option<PathBuf>,
+    #[serde(default = "default_cache_limit_gib")]
+    cache_limit_gib: u64,
     count: usize,
     method: SelectionMethod,
     game_mode: GameMode,
@@ -79,6 +85,7 @@ pub struct PreparedSelection {
     game: GameInput,
     count: usize,
     cache_only: bool,
+    cache_limit_bytes: u64,
     gpu_assistance: bool,
     tools: MediaTools,
 }
@@ -87,6 +94,11 @@ impl SelectionRequest {
     /// Checks configuration and owned paths without starting external processes,
     /// resolving transport, creating locks, or writing output or checkpoints.
     pub fn prepare(self) -> Result<(PreparedSelection, Preflight)> {
+        let cache_limit_bytes = self
+            .cache_limit_gib
+            .checked_mul(1 << 30)
+            .filter(|bytes| *bytes > 0)
+            .context("キャッシュ容量上限には 1 以上の有効な整数を指定してください。")?;
         let defaults = SelectionConfig::default();
         let config = Config {
             selection: SelectionConfig {
@@ -196,6 +208,7 @@ impl SelectionRequest {
                 game,
                 count: self.count,
                 cache_only: self.cache_only,
+                cache_limit_bytes,
                 gpu_assistance: self.gpu_assistance,
                 tools,
             },
@@ -249,6 +262,7 @@ impl PreparedSelection {
         let mut session =
             Session::prepare_with_expected_inputs(&self.paths, Some(&self.inputs), cancelled)?;
         session.candidate_decoder.enabled = self.gpu_assistance;
+        session.track_cache_usage(self.cache_only);
         let completion = workflow::run_with_progress(
             &mut session,
             &self.config,
@@ -261,6 +275,10 @@ impl PreparedSelection {
             cancelled,
             progress,
         )?;
+        let cache_warning = session.finish_cache_usage(
+            self.cache_limit_bytes,
+            completion.result.is_ok() && completion.cleanup_error.is_none(),
+        );
         let outcome = match (completion.result, completion.cleanup_error) {
             (Ok(outcome), None) => outcome,
             (Err(error), None) => return Err(error),
@@ -305,6 +323,7 @@ impl PreparedSelection {
         Ok(DesktopResult {
             output_directory: self.paths.output_directory,
             gpu_status,
+            cache_warning,
             frames,
         })
     }
@@ -349,6 +368,8 @@ pub struct DesktopResult {
     pub output_directory: PathBuf,
     frames: Vec<ResultFrame>,
     gpu_status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cache_warning: Option<String>,
 }
 
 impl DesktopResult {

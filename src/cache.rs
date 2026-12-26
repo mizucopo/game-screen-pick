@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::media::Interrupted;
 use crate::storage::{self, Lock};
 
+mod usage;
+
 pub const NAMESPACE: &str = "game-screen-pick-rust-v1";
 const SCHEMA: u32 = 1;
 const MAX_RECORD_BYTES: u64 = 64 * 1024 * 1024;
@@ -82,6 +84,7 @@ pub struct Cache {
     _lock: Lock,
     stats: CacheStats,
     started: Instant,
+    usage: Option<usage::Activity>,
 }
 
 /// Conditions must contain only non-secret effective inputs, with explicit
@@ -144,6 +147,7 @@ impl Cache {
             _lock: lock,
             stats: CacheStats::default(),
             started,
+            usage: None,
         })
     }
 
@@ -205,6 +209,9 @@ impl Cache {
             return Ok(self.miss());
         }
         self.stats.hits += 1;
+        if let Some(usage) = &mut self.usage {
+            usage.record(kind, key, &bytes, false);
+        }
         Ok(Some(value))
     }
 
@@ -237,7 +244,11 @@ impl Cache {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error).context("cannot inspect cache checkpoint"),
         }
-        storage::atomic_write(&path, &bytes)
+        storage::atomic_write(&path, &bytes)?;
+        if let Some(usage) = &mut self.usage {
+            usage.record(kind, key, &bytes, true);
+        }
+        Ok(())
     }
 
     /// All metadata is preflighted first. Each completed cold content hash is
