@@ -1905,7 +1905,35 @@ fn desktop_changed_limit_and_damaged_usage_index_keep_warm_output_usable() {
     assert_eq!(warm["frames"], cold["frames"]);
     assert!(warm["cache_warning"].is_null());
 
-    let index = fs::read_dir(root.join("cache").join(NAMESPACE).join("usage-v1"))
+    // A probe alone cannot rebuild an output. Detect a known missing batch
+    // before decoding frames, while keeping the original result usable.
+    let cache = root.join("cache").join(NAMESPACE);
+    let batch = fs::read_dir(cache.join("assessments"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    fs::remove_file(batch).unwrap();
+    let mut rebuild = request.clone();
+    rebuild["output_directory"] = json!(root.join("another-output"));
+    let (prepared, _) = serde_json::from_value::<SelectionRequest>(rebuild)
+        .unwrap()
+        .prepare()
+        .unwrap();
+    let error = prepared
+        .run(&AtomicBool::new(false), &|progress| {
+            assert!(!matches!(
+                progress.stage,
+                game_screen_pick::workflow::Stage::CandidateFrames
+            ));
+        })
+        .err()
+        .unwrap();
+    assert!(format!("{error:#}").contains("cache-only"));
+    assert!(!root.join("another-output").exists());
+
+    let index = fs::read_dir(cache.join("usage-v1"))
         .unwrap()
         .next()
         .unwrap()

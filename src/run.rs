@@ -206,6 +206,7 @@ impl Session {
                 metrics: self.metrics(),
             }));
         }
+        self.cache.check_cached_assessments(&key)?;
         self.verify_inputs()?;
         check_cancelled(cancelled)?;
         Ok(None)
