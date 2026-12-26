@@ -129,6 +129,7 @@
             </div>
           </dl>
           <p class="help" id="gpu-status" hidden></p>
+          <p class="notice" id="cache-warning" role="status" hidden></p>
           <ul class="thumbnails" id="thumbnails" aria-label="結果のサムネイル" hidden></ul>
         </div>
         <footer class="result-footer">
@@ -476,6 +477,24 @@
             選択…
           </button>
         </div>
+        <label for="cache-limit-gib">キャッシュ容量上限</label>
+        <div class="unit-field">
+          <input
+            id="cache-limit-gib"
+            type="number"
+            min="1"
+            max="17179869183"
+            step="1"
+            value="16"
+            required
+            aria-describedby="cache-limit-unit cache-limit-help cache-limit-error"
+          />
+          <span id="cache-limit-unit">GiB</span>
+        </div>
+        <p class="help" id="cache-limit-help">
+          目安の上限です。処理完了後に古いキャッシュから整理します。
+        </p>
+        <p class="settings-error" id="cache-limit-error" role="alert" hidden></p>
         <label class="check"
           ><input id="cache-only" type="checkbox" />キャッシュのみで実行する</label
         >

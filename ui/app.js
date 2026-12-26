@@ -216,6 +216,7 @@ function selectionRequest() {
     input_directory: value("input-directory"),
     output_directory: value("output-directory"),
     cache_directory: optional("cache-directory"),
+    cache_limit_gib: number("cache-limit-gib"),
     count: number("count"),
     method: document.querySelector('[name="method"]:checked').value,
     game_mode: gameMode,
@@ -414,6 +415,9 @@ function showResult(result) {
   const gpuStatus = element("gpu-status");
   gpuStatus.textContent = result.gpu_status ?? "";
   gpuStatus.hidden = !gpuStatus.textContent;
+  const cacheWarning = element("cache-warning");
+  cacheWarning.textContent = result.cache_warning ?? "";
+  cacheWarning.hidden = !cacheWarning.textContent;
   element("preview-meta").hidden = false;
   thumbnailList.replaceChildren(...frames.map(({ item }) => item));
   thumbnailList.hidden = false;
@@ -499,6 +503,15 @@ for (const button of document.querySelectorAll("[data-pick]"))
     void choosePath(button);
   });
 element("game-mode").addEventListener("change", updateGameMode);
+element("cache-limit-gib").addEventListener("input", ({ target }) => {
+  const error = element("cache-limit-error");
+  error.hidden = target.validity.valid;
+  error.textContent = error.hidden
+    ? ""
+    : target.validity.rangeOverflow
+      ? `保存できません。上限は ${target.max} GiB です。`
+      : "保存できません。1 以上の整数を入力してください。";
+});
 element("enable-protocol").addEventListener("change", () => {
   settingsError(null);
   updateProtocolFields();
