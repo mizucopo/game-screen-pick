@@ -197,7 +197,10 @@ cat "$file"
     check_prefetch(8_499, requests.len(), "CPU（比較用の候補）")?;
     check_prefetch(8_500, 3, "GPU の速度優位を確認できず")?;
 
-    fs::write(path.join("batch"), fs::read(reference[3].path())?)?;
+    // Fail on the last PNG so the already verified packets must be discarded.
+    let batch = path.join("batch");
+    let bytes = fs::read(&batch)?;
+    fs::write(batch, &bytes[..bytes.len() - 1])?;
     check_prefetch(8_499, 3, "一括抽出に失敗")
 }
 
