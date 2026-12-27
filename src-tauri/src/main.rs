@@ -274,11 +274,17 @@ fn open_output(desktop: State<'_, Desktop>) -> CommandResult<()> {
         .as_ref()
         .map(|result| result.output_directory.clone())
         .ok_or("表示できる結果がありません。")?;
+    open_output_directory(output, open::that_detached)
+}
+
+fn open_output_directory(
+    output: PathBuf,
+    launch: impl FnOnce(PathBuf) -> std::io::Result<()>,
+) -> CommandResult<()> {
     if !output.is_dir() {
         return Err("出力フォルダが見つかりません。".to_owned());
     }
-    tauri_plugin_opener::open_path(output, None::<&str>)
-        .map_err(|_| "出力フォルダを開けませんでした。".to_owned())
+    launch(output).map_err(|_| "出力フォルダを開けませんでした。".to_owned())
 }
 
 #[derive(Serialize)]
@@ -363,6 +369,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opens_the_output_directory_unchanged_and_reports_launcher_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("選定 結果");
+        std::fs::create_dir(&output).unwrap();
+        let mut opened = None;
+        open_output_directory(output.clone(), |path| {
+            opened = Some(path);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(opened.as_ref(), Some(&output));
+
+        let error =
+            open_output_directory(output, |_| Err(std::io::ErrorKind::PermissionDenied.into()));
+        assert_eq!(error.unwrap_err(), "出力フォルダを開けませんでした。");
+    }
+
+    #[test]
+    fn never_launches_a_missing_output_directory_or_a_regular_file() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("report.json");
+        std::fs::write(&file, "{}").unwrap();
+        for path in [root.path().join("missing"), file] {
+            let error = open_output_directory(path, |_| panic!("unexpected launch"));
+            assert_eq!(error.unwrap_err(), "出力フォルダが見つかりません。");
+        }
+    }
 
     #[test]
     fn shutdown_waits_for_a_probe_and_any_concurrent_selection_in_either_order() {
