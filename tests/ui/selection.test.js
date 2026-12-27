@@ -75,7 +75,7 @@ it.each(["sampled_frames", "semantic_video"])(
     element("selection-form").requestSubmit();
     await vi.waitFor(() => expect(document.querySelector(".gui-confirm")).toBeTruthy());
     expect(invoke).toHaveBeenCalledWith("preflight", {
-      request: expect.objectContaining({ method }),
+      request: expect.objectContaining({ method, cache_limit_gib: 16 }),
     });
     expect(element("transfers").textContent).toContain("https://ai.example");
     expect(document.activeElement.textContent).toBe("戻る");
@@ -94,6 +94,7 @@ it.each(["sampled_frames", "semantic_video"])(
       frames: [{ file: "a.jpg", source: "game.mov", reason: "first", seconds: 1.25 }],
     });
     await vi.waitFor(() => expect(element("preview-source").textContent).toBe("game.mov"));
+    expect(element("cache-warning").hidden).toBe(true);
     gear().click();
     input("model", "changed");
     close();
@@ -104,6 +105,52 @@ it.each(["sampled_frames", "semantic_video"])(
     expect(document.querySelector(".thumbnail").getAttribute("aria-pressed")).toBe("true");
   },
 );
+
+it("defaults legacy settings to 16 GiB and uses the restored cache limit for cache-only runs", async () => {
+  localStorage.setItem("game-screen-pick.settings.v1", JSON.stringify({ "cache-only": true }));
+  await start();
+  expect(element("cache-limit-gib").valueAsNumber).toBe(16);
+  input("cache-limit-gib", "24");
+  await start();
+  fillSelection();
+  element("selection-form").requestSubmit();
+  await vi.waitFor(() => expect(document.querySelector(".gui-confirm")).toBeTruthy());
+  expect(invoke).toHaveBeenCalledWith("preflight", {
+    request: expect.objectContaining({ cache_only: true, cache_limit_gib: 24 }),
+  });
+  document.querySelector(".gui-confirm .gui-primary").click();
+  const warning = "保護中のキャッシュが上限を超えています。";
+  job.resolve({
+    frames: [{ file: "a.jpg", source: "game.mov", reason: "first", seconds: 1.25 }],
+    cache_warning: warning,
+  });
+  await vi.waitFor(() => expect(element("status").textContent).toBe("選定完了"));
+  expect(element("cache-warning").hidden).toBe(false);
+  expect(element("cache-warning").textContent).toBe(warning);
+  expect(element("open-output").disabled).toBe(false);
+});
+
+it("rejects invalid cache limits without overwriting the last valid setting", async () => {
+  localStorage.setItem("game-screen-pick.settings.v1", JSON.stringify({ "cache-limit-gib": "0" }));
+  await start();
+  expect(element("cache-limit-gib").valueAsNumber).toBe(16);
+  fillSelection();
+  input("cache-limit-gib", "1");
+  for (const value of ["", "-1", "0", "1.5", "17179869184"]) {
+    input("cache-limit-gib", value);
+    element("selection-form").requestSubmit();
+    expect(document.querySelector(".gui-settings").open).toBe(true);
+    expect(element("cache-limit-gib").validity.valid).toBe(false);
+    expect(element("cache-limit-error").hidden).toBe(false);
+    close();
+  }
+  expect(invoke).not.toHaveBeenCalledWith("preflight", expect.anything());
+  input("model", "other");
+  await start();
+  expect(element("cache-limit-gib").valueAsNumber).toBe(1);
+  expect(element("cache-limit-error").hidden).toBe(true);
+  expect(element("model").value).toBe("other");
+});
 
 it("restores settings and dependencies on restart, without persisting keys or URL credentials", async () => {
   gear().click();

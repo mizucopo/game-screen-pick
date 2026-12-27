@@ -47,10 +47,15 @@ export function bindSettings(settings: HTMLElement, onError: (message: string) =
     onError("設定を読み込めませんでした。入力内容を確認してください。");
   }
 
+  // Invalid intermediate edits must not replace a previously saved limit,
+  // including when the user changes a different setting.
+  const cacheLimit = settings.querySelector<HTMLInputElement>("#cache-limit-gib")!;
+  if (!cacheLimit.validity.valid) cacheLimit.value = cacheLimit.defaultValue;
+  const values: Record<string, string | boolean> = { [cacheLimit.id]: cacheLimit.value };
   settings.addEventListener("input", (event) => {
     if (!controls.some((field) => event.target === field)) return;
-    const values: Record<string, string | boolean> = {};
     for (const field of controls) {
+      if (field === cacheLimit && !field.validity.valid) continue;
       values[name(field)] =
         field instanceof HTMLInputElement && field.type === "checkbox"
           ? field.checked

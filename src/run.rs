@@ -156,6 +156,15 @@ pub struct Session {
 }
 
 impl Session {
+    pub(crate) fn track_cache_usage(&mut self, cache_only: bool) {
+        self.cache.track_usage(cache_only);
+    }
+
+    pub(crate) fn finish_cache_usage(&mut self, limit: u64, completed: bool) -> Option<String> {
+        let workflow = self.workflow.as_ref()?["key"].as_str()?;
+        self.cache.finish_usage(workflow, limit, completed)
+    }
+
     /// Check completed owned output before generating context, probing media or
     /// resolving semantic plans. Conditions must describe every requested
     /// dependency without credentials or raw context/search material; callers
@@ -197,6 +206,7 @@ impl Session {
                 metrics: self.metrics(),
             }));
         }
+        self.cache.check_cached_assessments(&key)?;
         self.verify_inputs()?;
         check_cancelled(cancelled)?;
         Ok(None)
@@ -655,6 +665,7 @@ impl Session {
             return Ok(events);
         }
         self.verify_inputs()?;
+        self.cache.require_analysis_allowed()?;
         let chunk = timed(&mut self.stage_seconds.extraction, || {
             tools.extract_chunk(&video, start, end, cancelled)
         })?;
@@ -870,6 +881,7 @@ fn probe(
         video.source = path.to_owned();
         return Ok(video);
     }
+    cache.require_analysis_allowed()?;
     *calls += 1;
     let mut video = timed(seconds, || tools.probe(path, cancelled))?;
     cache::verify_inputs(&[path.to_owned()], std::slice::from_ref(identity))?;
