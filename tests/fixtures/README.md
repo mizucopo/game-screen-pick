@@ -37,7 +37,7 @@ sh tests/check-fixtures.sh
 必要な開発 tool は rustc/rustfmt、FFmpeg/FFprobe、JSON 確認用 jq。明示生成には `-display_rotation` 対応の FFmpeg 6+ が必要。
 `tests/media.rs` はこの facts を Rust 抽出 API へ接続し、start offset・端点・VFR・attached picture・
 異常 probe・日本語/空白 path を検証する。`extraction_cases` の複数 track／display rotation も製品経路で確認する。
-入力媒体自体の確認は製品抽出テストの代わりにはならない。FFmpeg 条件の検証範囲は [配布検証](../../docs/release.md#配布対象と検証) を参照する。
+入力媒体自体の確認は製品抽出テストの代わりにはならない。FFmpeg の要件は [デスクトップ版](../../docs/technical-reference.md#デスクトップ版)、各環境での確認内容は [GUI と配布の検証](../../docs/verification.md#gui-と配布の検証) を参照する。
 
 ## 固定応答と実 model
 
@@ -64,7 +64,7 @@ Rust の負例は candidate/context と event の同時時刻縮小、event も�
 `tests/inference.rs` と `tests/workflow.rs` は Rust の request/schema に合わせてこの台本を mock HTTP の契約へ接続する。
 元動画・実 PTS・画像内容、sheet の表示 ID、前後順序、動画 chunk の frame 順・時間を検証してから固定応答を返す。
 ここでの ID/score は mock の入力であり、製品内部 ID、score 式、最終順位を規定しない。
-選定順位・同点規則は Rust の採用仕様へ固定し、CLI E2E で cold／warm／再開結果を照合する。
+選定順位・同点規則は Rust の採用仕様へ固定し、`tests/workflow.rs` で cold／warm／再開結果を照合する。
 
 実 server/model の確認は未実施であり、固定応答とは別に行う。backend、server/model version、vision 設定、
 image/video/JSON 能力と上限、実録画の問題画像・reviewer・合否を記録し、mock 成功と区別する。
