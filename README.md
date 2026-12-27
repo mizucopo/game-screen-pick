@@ -39,17 +39,11 @@ brew upgrade --cask mizucopo/tap/game-screen-pick
 
 Linux では ZIP を展開したフォルダで、中の AppImage に実行権限を付けて起動してください。FUSE のエラーで起動できない場合は、[AppImage 公式の対処手順](https://docs.appimage.org/user-guide/troubleshooting/fuse.html)を参照してください。
 
-### 旧版からの更新
-
-旧 macOS・Linux 版では新しい配布方式の更新を検出できません。初回は [最新安定版](https://github.com/mizucopo/game-screen-pick/releases/latest) から上の表に合う製品 ZIP を取得し、新しいフォルダに展開してください。作業を保存して旧版を終了し、展開したアプリを起動します。Homebrew で導入した場合は引き続き `brew upgrade` を使えます。
-
-次回からは起動時の通知、または設定の右下にあるバージョン表示から更新を確認できます。「ダウンロード」で ZIP の保存先を選び、展開と入れ替えは手動で行ってください。[更新画面の操作](docs/tauri-updater.md)
-
 FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は右上の歯車（設定）で両方があるフォルダを指定します。Windows は WebView2、Linux は WebKitGTK 4.1 が必要です。FFmpeg の要件は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。対応環境と配布物の検証は [配布と公開](docs/release.md) と [検証状況](docs/verification.md) に記載しています。
 
-### 旧 CLI Formula からの移行
+### ZIP 版の更新
 
-旧 CLI を残したまま GUI 版を導入できます。接続先やモデルは右上の歯車（設定）で入力します。録画は元の場所で使えます。成果物やキャッシュを再利用できる条件は[CLI 版からの移行手順](docs/technical-reference.md#cli-版から移行する)を参照してください。
+起動時の通知、または設定画面の右下にあるバージョン表示から更新を確認できます。[更新画面](docs/tauri-updater.md#更新画面の操作)で「ダウンロード」を選び、ZIP の保存先を指定します。作業を保存してアプリを終了し、ZIP の展開とアプリの入れ替えは手動で行ってください。
 
 ## 録画から画像を選ぶ
 
@@ -58,7 +52,7 @@ FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は
 3. 「選定を開始」を押すと設定と入出力が検査されます。録画の一覧、送信先と送信内容を確認し、「この条件で開始」を押します。
 4. 右側の結果から画像、元動画、時刻、選定理由を確認できます。
 
-設定は自動保存されます。AI・Brave の API キーは設定画面で入力し、アプリを閉じた後は必要に応じて再入力してください。時刻指定の抽出は Rust ライブラリと公開済みの旧 CLI で利用できます。詳しい手順は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。
+設定は自動保存されます。AI・Brave の API キーは設定画面で入力し、アプリを閉じた後は必要に応じて再入力してください。詳しい手順は [設定・抽出・選定](docs/technical-reference.md#デスクトップ版) を参照してください。
 
 ## 開発と検証
 
@@ -66,4 +60,4 @@ FFmpeg／FFprobe は別途用意し、アプリから見つからない場合は
 
 共通の画面・アプリの品質ゲートは `npm run check`、Rust コアの品質ゲートは `sh tests/check.sh` です。コアのテストには FFmpeg／FFprobe が必要です。合成素材と固定応答の検証範囲、および実録画・実モデルの評価手順は [検証状況](docs/verification.md) を参照してください。
 
-ルートの Rust ライブラリを別プロジェクトから利用する場合は、既存のパス依存 `game-screen-pick` に `package = "game-screen-pick-core"` を追加してください。Rust コードの `game_screen_pick` はそのまま使えます。
+ルートの Rust ライブラリでは、[時刻を指定してフレームを抽出](docs/technical-reference.md#時刻を指定して抽出する)できます。別プロジェクトから利用する場合は、パス依存 `game-screen-pick` に `package = "game-screen-pick-core"` を指定してください。Rust コードでは `game_screen_pick` を使います。
