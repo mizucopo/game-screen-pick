@@ -166,27 +166,39 @@ cat "$file.hash" >&2
 cat "$file"
 "#,
     )?;
-    let mut decoder = CandidateDecoder {
-        enabled: true,
-        ..Default::default()
+    let check_prefetch = |gpu_ms, expected_count, reason: &str| -> Result<()> {
+        let mut decoder = CandidateDecoder {
+            enabled: true,
+            ..Default::default()
+        };
+        // The CPU sample also sets the timeout for the real replay processes.
+        let frames = decoder.prefetch_with_timing(
+            &tools,
+            &video,
+            &requests,
+            &cancelled,
+            |_| Duration::from_secs(10),
+            |_| Duration::from_millis(gpu_ms),
+        )?;
+        assert_eq!(frames.len(), expected_count, "{}", decoder.status());
+        assert!(decoder.status().contains(reason), "{}", decoder.status());
+        for (frame, cpu) in frames.into_iter().zip(&reference) {
+            assert_eq!(frame.requested_seconds, cpu.requested_seconds);
+            assert_eq!(frame.actual_seconds, cpu.actual_seconds);
+            let file = frame.path();
+            assert_eq!(fs::read(&file)?, fs::read(cpu.path())?);
+            drop(frame);
+            assert!(!file.exists());
+        }
+        Ok(())
     };
-    let frames = decoder.prefetch(&tools, &video, &requests, &cancelled)?;
-    assert_eq!(frames.len(), requests.len(), "{}", decoder.status());
-    for (frame, cpu) in frames.iter().zip(&reference) {
-        assert_eq!(frame.requested_seconds, cpu.requested_seconds);
-        assert_eq!(frame.actual_seconds, cpu.actual_seconds);
-        assert_eq!(fs::read(frame.path())?, fs::read(cpu.path())?);
-    }
+
+    // A valid batch is accepted just below 85%, but not at the boundary.
+    check_prefetch(8_499, requests.len(), "CPU（比較用の候補）")?;
+    check_prefetch(8_500, 3, "GPU の速度優位を確認できず")?;
+
     fs::write(path.join("batch"), fs::read(reference[3].path())?)?;
-    let retained = decoder.prefetch(&tools, &video, &requests, &cancelled)?;
-    assert_eq!(retained.len(), 3);
-    assert!(decoder.status().contains("一括抽出に失敗"));
-    for frame in retained {
-        let file = frame.path();
-        drop(frame);
-        assert!(!file.exists());
-    }
-    Ok(())
+    check_prefetch(8_499, 3, "一括抽出に失敗")
 }
 
 #[cfg(unix)]

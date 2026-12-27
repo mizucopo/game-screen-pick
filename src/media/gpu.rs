@@ -123,6 +123,25 @@ impl CandidateDecoder {
         requests: &[f64],
         cancelled: &AtomicBool,
     ) -> Result<Vec<FrameArtifact>> {
+        self.prefetch_with_timing(
+            tools,
+            video,
+            requests,
+            cancelled,
+            Instant::elapsed,
+            Instant::elapsed,
+        )
+    }
+
+    fn prefetch_with_timing(
+        &mut self,
+        tools: &MediaTools,
+        video: &Video,
+        requests: &[f64],
+        cancelled: &AtomicBool,
+        cpu_elapsed: impl FnOnce(&Instant) -> Duration,
+        gpu_elapsed: impl Fn(&Instant) -> Duration,
+    ) -> Result<Vec<FrameArtifact>> {
         check_cancelled(cancelled)?;
         if requests.len() < 3 * SAMPLE {
             self.methods.insert("CPU（少数の候補）");
@@ -146,7 +165,7 @@ impl CandidateDecoder {
             .iter()
             .map(|&seconds| tools.extract(video, seconds, cancelled))
             .collect::<Result<Vec<_>>>()?;
-        let cpu_time = start.elapsed();
+        let cpu_time = cpu_elapsed(&start);
         let mut reason = "CPU（GPU での抽出に失敗）";
         for &device in accelerators() {
             check_cancelled(cancelled)?;
@@ -168,7 +187,7 @@ impl CandidateDecoder {
                     continue;
                 }
             };
-            if started.elapsed() >= cpu_time.mul_f64(MAX_TIME_RATIO) {
+            if gpu_elapsed(&started) >= cpu_time.mul_f64(MAX_TIME_RATIO) {
                 reason = "CPU（GPU の速度優位を確認できず）";
                 break;
             }
