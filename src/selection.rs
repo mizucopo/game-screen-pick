@@ -70,24 +70,6 @@ pub struct Selection {
 
 pub const MAX_CANDIDATES: usize = 4096;
 
-pub fn sample_positions(duration: f64, count: usize) -> Result<Vec<f64>> {
-    ensure!(
-        duration.is_finite() && duration > 0.0,
-        "invalid sampling duration"
-    );
-    ensure!(
-        (1..=MAX_CANDIDATES).contains(&count),
-        "sample count must be 1..=4096"
-    );
-    Ok(if count == 1 {
-        vec![duration / 2.0]
-    } else {
-        (0..count)
-            .map(|index| duration * index as f64 / (count - 1) as f64)
-            .collect()
-    })
-}
-
 pub fn event_positions(event: &SemanticEvent, duration: f64) -> Result<Vec<f64>> {
     ensure!(
         duration.is_finite()

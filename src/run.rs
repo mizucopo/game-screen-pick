@@ -687,32 +687,11 @@ impl Session {
 
     /// Only call with persist=true after the search contract permits storing the
     /// generated text. Raw search responses have no persistence path here.
-    #[allow(clippy::too_many_arguments)]
-    pub fn generated_context(
-        &mut self,
-        title: &str,
-        search_conditions: &str,
-        generation_conditions: &CacheConditions,
-        model: &ModelConditions,
-        persist: bool,
-        cancelled: &AtomicBool,
-        mut generate: impl FnMut() -> Result<String>,
-    ) -> Result<ResolvedGameContext> {
-        self.generated_context_with_session(
-            title,
-            search_conditions,
-            generation_conditions,
-            model,
-            persist,
-            cancelled,
-            |_| generate(),
-        )
-    }
-
+    ///
     /// A miss callback may validate/probe inputs before generating text.
     /// Hits still bypass credential, media and transport preparation.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn generated_context_with_session(
+    pub fn generated_context_with_session(
         &mut self,
         title: &str,
         search_conditions: &str,
@@ -997,14 +976,14 @@ mod tests {
         let cancelled = AtomicBool::new(false);
         let mut session = Session::prepare(&paths, &cancelled).unwrap();
         let delay = std::time::Duration::from_millis(5);
-        let failed = session.generated_context(
+        let failed = session.generated_context_with_session(
             "test game",
             "search-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || {
+            |_| {
                 std::thread::sleep(delay);
                 anyhow::bail!("controlled callback failure")
             },
@@ -1014,14 +993,14 @@ mod tests {
         assert_eq!(after_failure.context_calls, 1);
         assert!(after_failure.stage_seconds.inference_callbacks >= delay.as_secs_f64());
         session
-            .generated_context(
+            .generated_context_with_session(
                 "test game",
                 "search-v1",
                 &conditions,
                 &model,
                 true,
                 &cancelled,
-                || {
+                |_| {
                     std::thread::sleep(delay);
                     Ok("generated context".to_owned())
                 },
@@ -1034,14 +1013,14 @@ mod tests {
                 >= after_failure.stage_seconds.inference_callbacks + delay.as_secs_f64()
         );
         session
-            .generated_context(
+            .generated_context_with_session(
                 "test game",
                 "search-v1",
                 &conditions,
                 &model,
                 true,
                 &cancelled,
-                || panic!("warm context must bypass the callback"),
+                |_| panic!("warm context must bypass the callback"),
             )
             .unwrap();
         let warm = session.metrics();
@@ -1069,14 +1048,14 @@ mod tests {
                 let cancelled = AtomicBool::new(false);
                 let mut session = Session::prepare(&paths, &cancelled).unwrap();
                 let mut calls = 0;
-                let result = session.generated_context(
+                let result = session.generated_context_with_session(
                     "test game",
                     "search-v1",
                     &conditions,
                     &model,
                     persist,
                     &cancelled,
-                    || {
+                    |_| {
                         calls += 1;
                         if replace {
                             let replacement = source.with_extension("replacement");
@@ -1115,27 +1094,27 @@ mod tests {
         let cancelled = AtomicBool::new(false);
         let mut session = Session::prepare(&paths, &cancelled).unwrap();
         session
-            .generated_context(
+            .generated_context_with_session(
                 "test game",
                 "search-v1",
                 &conditions,
                 &model,
                 true,
                 &cancelled,
-                || Ok("saved context".to_owned()),
+                |_| Ok("saved context".to_owned()),
             )
             .unwrap();
         fs::write(paths.input_directory.join("recording.mkv"), b"other").unwrap();
         for persist in [false, true] {
             let error = session
-                .generated_context(
+                .generated_context_with_session(
                     "test game",
                     "search-v1",
                     &conditions,
                     &model,
                     persist,
                     &cancelled,
-                    || panic!("changed input must fail before generation"),
+                    |_| panic!("changed input must fail before generation"),
                 )
                 .unwrap_err();
             assert!(error.to_string().contains("input changed"), "{error:#}");
