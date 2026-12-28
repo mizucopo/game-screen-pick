@@ -1116,7 +1116,6 @@ fn selected_filename(rank: usize, count: usize) -> String {
 mod tests {
     use super::*;
     use crate::media::FrameTime;
-    use crate::selection::sample_positions;
     thread_local! {
         pub(super) static EVENT_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         static CANCEL_EVENT_WORK: std::cell::RefCell<Option<(std::sync::Arc<AtomicBool>, usize, usize)>> = const { std::cell::RefCell::new(None) };
@@ -1310,6 +1309,26 @@ mod tests {
         }
     }
 
+    // Enumerate the full grid independently of the planner's frame skipping.
+    fn expected_sample_positions(duration: f64, count: usize) -> Vec<f64> {
+        if count == 1 {
+            return vec![duration / 2.0];
+        }
+        (0..count)
+            .map(|index| duration * index as f64 / (count - 1) as f64)
+            .collect()
+    }
+
+    #[test]
+    fn sampled_plans_cover_endpoints_or_a_single_midpoint() {
+        let videos = [video(&[0.0, 3.0, 6.0, 8.75], 9.0)];
+        let cancelled = AtomicBool::new(false);
+        let grid = initial_plans(&videos, &[], None, 4, &cancelled).unwrap();
+        assert_eq!(grid.positions[0], [0.0, 3.0, 6.0, 9.0]);
+        let single = initial_plans(&videos, &[], None, 1, &cancelled).unwrap();
+        assert_eq!(single.positions[0], [4.5]);
+    }
+
     #[test]
     fn sampled_plans_preserve_the_first_grid_request_for_each_actual_frame() {
         for video in [
@@ -1319,8 +1338,7 @@ mod tests {
         ] {
             for count in [1, 2, 3, 5, 4096] {
                 let mut ordinals = BTreeSet::new();
-                let expected = sample_positions(video.duration_seconds, count)
-                    .unwrap()
+                let expected = expected_sample_positions(video.duration_seconds, count)
                     .into_iter()
                     .filter(|seconds| {
                         let frame = video
@@ -1501,7 +1519,9 @@ mod tests {
         for invalid in [
             video(&[], 0.25),
             video(&[0.0], 0.0),
+            video(&[0.0], -1.0),
             video(&[0.0], f64::NAN),
+            video(&[0.0], f64::INFINITY),
             Video {
                 width: 0,
                 ..video(&[0.0], 0.25)

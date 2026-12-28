@@ -1,8 +1,8 @@
 use game_screen_pick::{
     quality::analyze,
     selection::{
-        Assessment, Candidate, MAX_CANDIDATES, SemanticEvent, event_positions, sample_positions,
-        select, select_up_to, validate_assessments,
+        Assessment, Candidate, MAX_CANDIDATES, SemanticEvent, event_positions, select,
+        select_up_to, validate_assessments,
     },
 };
 use image::{Rgb, RgbImage};
@@ -46,13 +46,7 @@ fn candidates(directory: &std::path::Path, count: usize) -> (Vec<Candidate>, Vec
 }
 
 #[test]
-fn positions_cover_endpoints_and_semantic_neighborhood_with_evidence() {
-    assert_eq!(sample_positions(9.0, 4).unwrap(), [0.0, 3.0, 6.0, 9.0]);
-    assert_eq!(sample_positions(9.0, 1).unwrap(), [4.5]);
-    for invalid in [f64::NAN, f64::INFINITY, 0.0, -1.0] {
-        assert!(sample_positions(invalid, 2).is_err());
-    }
-    assert!(sample_positions(10.0, 4097).is_err());
+fn positions_cover_semantic_neighborhood_with_evidence() {
     let event = SemanticEvent {
         source: "録画.mkv".into(),
         start_seconds: 2.0,

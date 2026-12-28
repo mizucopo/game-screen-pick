@@ -197,7 +197,7 @@ backend・認証を除く正規化service URL・model・推論レベル・prompt
 完成したsemantic planは入力identity・source・実効条件・chunk秒数で、durationと最大4096 eventだけをまとめて保存します。eventが0件でも完了結果として再利用します。
 正常なsemantic warmはこの小さいplanから直接選定結果のkeyを検証し、全frame probeや個別chunk checkpointを読みません。
 planが欠落／破損した場合だけ既存chunk checkpointから再構成します。
-生成contextの `generated_context` は生成前の入力条件をkeyにし、保存許可をcallerが確認した場合だけ再利用します。Brave生応答は扱いません。
+`Session::generated_context_with_session` は生成前の入力条件をキーにし、呼び出し側が保存許可を確認した場合だけ生成済みの Game Context を再利用します。Brave の生応答は扱いません。
 最初のcontext生成callbackより前に入力identityを固定し、保存許可の有無にかかわらず同名入力の書換え・置換を拒否します。
 
 完成したrunは公開reportのkeyと画像集合/digestを検証して返します。正常なwarmはFFprobe/FFmpeg・画像decode・動画content hash・

@@ -85,4 +85,4 @@ raw response / title / snippet は一時メモリだけに置き、ファイル�
 
 生成 Context の cache identity は固定検索 revision、query 条件、endpoint、制限、適用契約参照、保存宣言と共通 client の model / inference level / protocol / prompt / schema revision を含める。
 キー変更は cache identity に含めない。契約の内容・適用アカウント・権利が変わる場合は契約参照を更新する。
-保存を許可した生成文だけを共通 `Session::generated_context` に保存し、raw 検索結果は保存しない。
+`Session::generated_context_with_session` は保存を許可した生成文だけをキャッシュし、検索結果の生データは保存しない。
