@@ -134,14 +134,14 @@ fn publish(paths: &RunPaths, semantic: bool, workflow: Value) -> Value {
             .is_none()
     );
     let resolved = session
-        .generated_context(
+        .generated_context_with_session(
             "fixture game",
             "search-v1",
             &conditions(ResolvedGameContext::direct("")),
             &model(),
             true,
             &cancelled,
-            || Ok(context()),
+            |_| Ok(context()),
         )
         .unwrap();
     let conditions = conditions(resolved.clone());

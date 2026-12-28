@@ -1239,14 +1239,14 @@ fn persisted_context_cold_then_warm_calls_the_real_http_boundary_once() {
     };
     let mut cold = Session::prepare(&paths, &cancelled).unwrap();
     let context = cold
-        .generated_context(
+        .generated_context_with_session(
             "Fixture title",
             "fixed-mock-search-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || {
+            |_| {
                 client.generate(&context_request, |value| {
                     Ok(value["context"].as_str().unwrap().to_owned())
                 })
@@ -1258,14 +1258,14 @@ fn persisted_context_cold_then_warm_calls_the_real_http_boundary_once() {
     drop(cold);
     let mut warm = Session::prepare(&paths, &cancelled).unwrap();
     let cached = warm
-        .generated_context(
+        .generated_context_with_session(
             "Fixture title",
             "fixed-mock-search-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || panic!("warm cache must bypass HTTP construction and inference"),
+            |_| panic!("warm cache must bypass HTTP construction and inference"),
         )
         .unwrap();
     assert_eq!(cached, context);

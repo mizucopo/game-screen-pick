@@ -327,14 +327,14 @@ fn metrics_include_prerun_context_semantic_and_preflight_work() {
     let before_run = Instant::now();
     let mut context_calls = 0;
     conditions.resolved_game_context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &options.model,
             true,
             &cancelled,
-            || {
+            |_| {
                 context_calls += 1;
                 std::thread::sleep(Duration::from_millis(20));
                 Ok(conditions.resolved_game_context.text().to_owned())
@@ -402,14 +402,14 @@ fn metrics_include_warm_prerun_checkpoint_reads_without_callbacks() {
     let cancelled = AtomicBool::new(false);
     let mut session = Session::prepare(&paths, &AtomicBool::new(false)).unwrap();
     conditions.resolved_game_context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &options.model,
             true,
             &cancelled,
-            || panic!("warm context must not invoke generation"),
+            |_| panic!("warm context must not invoke generation"),
         )
         .unwrap();
     options.semantic_events = Some(
@@ -511,14 +511,14 @@ fn completed_semantic_workflow(paths: &RunPaths) -> PipelineOptions {
     let mut options = options(1, true, false);
     let mut session = Session::prepare(paths, &AtomicBool::new(false)).unwrap();
     conditions.resolved_game_context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &options.model,
             true,
             &cancelled,
-            || Ok(conditions.resolved_game_context.text().to_owned()),
+            |_| Ok(conditions.resolved_game_context.text().to_owned()),
         )
         .unwrap();
     options.semantic_events = Some(
@@ -1306,14 +1306,14 @@ fn generated_context_requires_persistence_permission_and_generation_dependency_m
     let mut session = Session::prepare(&paths, &AtomicBool::new(false)).unwrap();
     for _ in 0..2 {
         let text = session
-            .generated_context(
+            .generated_context_with_session(
                 "合成ゲーム",
                 "brave-fixed-query-v1",
                 &conditions,
                 &model,
                 false,
                 &cancelled,
-                || Ok("transient-context-not-approved-for-storage".to_owned()),
+                |_| Ok("transient-context-not-approved-for-storage".to_owned()),
             )
             .unwrap();
         assert_eq!(text.text(), "transient-context-not-approved-for-storage");
@@ -1326,38 +1326,38 @@ fn generated_context_requires_persistence_permission_and_generation_dependency_m
             .exists()
     );
     let saved = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || Ok("保存可能と確認済みのゲーム説明".to_owned()),
+            |_| Ok("保存可能と確認済みのゲーム説明".to_owned()),
         )
         .unwrap();
     let cached = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || panic!("approved identical generation should reuse saved context"),
+            |_| panic!("approved identical generation should reuse saved context"),
         )
         .unwrap();
     assert_eq!(cached, saved);
     let mut denied_calls = 0;
     let transient = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             false,
             &cancelled,
-            || {
+            |_| {
                 denied_calls += 1;
                 Ok("transient-new-context-without-read-or-write".to_owned())
             },
@@ -1370,52 +1370,52 @@ fn generated_context_requires_persistence_permission_and_generation_dependency_m
     assert_ne!(transient, saved);
     assert_eq!(
         session
-            .generated_context(
+            .generated_context_with_session(
                 "合成ゲーム",
                 "brave-fixed-query-v1",
                 &conditions,
                 &model,
                 true,
                 &cancelled,
-                || panic!("a denied run must not replace the approved checkpoint")
+                |_| panic!("a denied run must not replace the approved checkpoint")
             )
             .unwrap(),
         saved
     );
     conditions.prompt_revision = "generation-search-prompt-v2".to_owned();
     let revised = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || Ok("新しい生成条件による説明".to_owned()),
+            |_| Ok("新しい生成条件による説明".to_owned()),
         )
         .unwrap();
     assert_ne!(revised, saved);
     let other_title = session
-        .generated_context(
+        .generated_context_with_session(
             "別の合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &cancelled,
-            || Ok("別タイトルの説明".to_owned()),
+            |_| Ok("別タイトルの説明".to_owned()),
         )
         .unwrap();
     assert_ne!(other_title, revised);
     let other_search = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v2",
             &conditions,
             &model,
             true,
             &cancelled,
-            || Ok("検索条件の変更後の説明".to_owned()),
+            |_| Ok("検索条件の変更後の説明".to_owned()),
         )
         .unwrap();
     assert_ne!(other_search, revised);
@@ -1617,27 +1617,27 @@ fn generated_context_cold_empty_resolved_text_then_returned_text_reuses_generati
     conditions.resolved_game_context = ResolvedGameContext::direct("");
     let mut session = Session::prepare(&paths, &AtomicBool::new(false)).unwrap();
     let context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &AtomicBool::new(false),
-            || Ok("保存可能な生成結果。まだ生成前にこの値は存在しない".to_owned()),
+            |_| Ok("保存可能な生成結果。まだ生成前にこの値は存在しない".to_owned()),
         )
         .unwrap();
     conditions.resolved_game_context = context.clone();
     let mut calls = 0;
     let cached = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &AtomicBool::new(false),
-            || {
+            |_| {
                 calls += 1;
                 Ok("不要な二度目の生成".to_owned())
             },
@@ -1658,27 +1658,27 @@ fn generated_context_returned_text_does_not_invalidate_generation_key() {
     let mut conditions = conditions();
     let mut session = Session::prepare(&paths, &AtomicBool::new(false)).unwrap();
     let saved = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &AtomicBool::new(false),
-            || Ok("以前の説明と異なる生成済みの説明".to_owned()),
+            |_| Ok("以前の説明と異なる生成済みの説明".to_owned()),
         )
         .unwrap();
     conditions.resolved_game_context = saved.clone();
     let mut calls = 0;
     let reused = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "brave-fixed-query-v1",
             &conditions,
             &model,
             true,
             &AtomicBool::new(false),
-            || {
+            |_| {
                 calls += 1;
                 Ok("生成結果を条件へ反映しても再生成不要".to_owned())
             },
@@ -1707,14 +1707,14 @@ fn generated_context_returned_text_does_not_invalidate_generation_key() {
         }
         let mut calls = 0;
         let generated = session
-            .generated_context(
+            .generated_context_with_session(
                 title,
                 search,
                 &changed_conditions,
                 &changed_model,
                 true,
                 &AtomicBool::new(false),
-                || {
+                |_| {
                     calls += 1;
                     Ok(format!("生成条件の {dependency} 変更後の説明"))
                 },
@@ -1725,9 +1725,9 @@ fn generated_context_returned_text_does_not_invalidate_generation_key() {
             "{dependency} changes generation input and must invalidate the old result"
         );
         changed_conditions.resolved_game_context = generated.clone();
-        let warm = session.generated_context(
+        let warm = session.generated_context_with_session(
             title, search, &changed_conditions, &changed_model, true, &AtomicBool::new(false),
-            || panic!("{dependency} changed result must become warm independently of returned text"),
+            |_| panic!("{dependency} changed result must become warm independently of returned text"),
         ).unwrap();
         assert_eq!(warm, generated);
     }
@@ -2184,14 +2184,14 @@ fn generation_provenance_changes_reassess_identical_text_and_then_reuse_complete
         let cancelled = AtomicBool::new(false);
         let mut session = Session::prepare(&paths, &cancelled).unwrap();
         conditions.resolved_game_context = session
-            .generated_context(
+            .generated_context_with_session(
                 "合成ゲーム",
                 "search-v1",
                 &generation,
                 &options.model,
                 true,
                 &cancelled,
-                || Ok(text.clone()),
+                |_| Ok(text.clone()),
             )
             .unwrap();
         let cold = session
@@ -2218,14 +2218,14 @@ fn generation_provenance_changes_reassess_identical_text_and_then_reuse_complete
         let before_contexts = checkpoints(&paths, "contexts").len();
         let mut session = Session::prepare(&paths, &cancelled).unwrap();
         conditions.resolved_game_context = session
-            .generated_context(
+            .generated_context_with_session(
                 title,
                 search,
                 &generation,
                 &model,
                 persist,
                 &cancelled,
-                || {
+                |_| {
                     generation_calls += 1;
                     Ok(text.clone())
                 },
@@ -2256,14 +2256,14 @@ fn generation_provenance_changes_reassess_identical_text_and_then_reuse_complete
         drop(session);
         let mut session = Session::prepare(&paths, &cancelled).unwrap();
         conditions.resolved_game_context = session
-            .generated_context(
+            .generated_context_with_session(
                 title,
                 search,
                 &generation,
                 &model,
                 persist,
                 &cancelled,
-                || {
+                |_| {
                     assert!(
                         !persist,
                         "approved identical generation must hit its checkpoint"
@@ -2299,14 +2299,14 @@ fn generation_provenance_changes_semantic_dependencies_without_reprobing_input()
     let cancelled = AtomicBool::new(false);
     let mut session = Session::prepare(&paths, &cancelled).unwrap();
     conditions.resolved_game_context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "search-v1",
             &generation,
             &options.model,
             true,
             &cancelled,
-            || Ok(text.clone()),
+            |_| Ok(text.clone()),
         )
         .unwrap();
     let original = session
@@ -2324,14 +2324,14 @@ fn generation_provenance_changes_semantic_dependencies_without_reprobing_input()
     drop(session);
     let mut session = Session::prepare(&paths, &cancelled).unwrap();
     conditions.resolved_game_context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "search-v1",
             &generation,
             &options.model,
             true,
             &cancelled,
-            || panic!("same generated context must hit"),
+            |_| panic!("same generated context must hit"),
         )
         .unwrap();
     session
@@ -2349,14 +2349,14 @@ fn generation_provenance_changes_semantic_dependencies_without_reprobing_input()
     let mut generation_model = options.model.clone();
     generation_model.cache_revision = "generation-v2".to_owned();
     conditions.resolved_game_context = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "search-v1",
             &generation,
             &generation_model,
             false,
             &cancelled,
-            || Ok(text.clone()),
+            |_| Ok(text.clone()),
         )
         .unwrap();
     let mut calls = 0;
@@ -2428,27 +2428,27 @@ fn direct_context_does_not_inherit_unused_generation_provenance() {
         )
         .unwrap();
     let generated = session
-        .generated_context(
+        .generated_context_with_session(
             "合成ゲーム",
             "search-v1",
             &conditions,
             &options.model,
             false,
             &cancelled,
-            || Ok(conditions.resolved_game_context.text().to_owned()),
+            |_| Ok(conditions.resolved_game_context.text().to_owned()),
         )
         .unwrap();
     // An explicitly direct value has no generated identity, even with equal text.
     conditions.resolved_game_context = ResolvedGameContext::direct(generated.text());
     session
-        .generated_context(
+        .generated_context_with_session(
             "無関係なゲーム",
             "search-v2",
             &conditions,
             &options.model,
             false,
             &cancelled,
-            || Ok("無関係な説明".to_owned()),
+            |_| Ok("無関係な説明".to_owned()),
         )
         .unwrap();
     let cached = session
