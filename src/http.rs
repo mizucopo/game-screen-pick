@@ -66,7 +66,23 @@ impl HttpResponse {
 
 impl HttpClient {
     pub fn new() -> Result<Self> {
+        // Keep the core's bundled WebPKI roots and ring fallback from reqwest
+        // 0.12. The updater uses 0.13's platform verifier in the same process.
+        let provider = rustls::crypto::CryptoProvider::get_default()
+            .cloned()
+            .unwrap_or_else(|| rustls::crypto::ring::default_provider().into());
+        let roots =
+            rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut tls = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|_| anyhow!("cannot initialize HTTP client"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        // Preconfigured TLS bypasses reqwest's ALPN setup.
+        tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+
         let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             // A response's runtime is private and short-lived. Connections

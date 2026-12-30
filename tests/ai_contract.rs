@@ -316,6 +316,41 @@ fn constructor_has_no_http_and_requires_an_explicit_usable_protocol() {
     assert!(mock.requests().is_empty());
 }
 
+// reqwest 0.13's platform verifier fails to initialize on Linux without
+// system roots, even for HTTP. Isolate the empty trust store and proxy in a
+// child so parallel tests keep their own process environment.
+#[cfg(target_os = "linux")]
+#[test]
+fn configured_inference_is_independent_of_system_roots_and_proxy() {
+    const CHILD: &str = "GSP_ISOLATED_HTTP_TEST";
+    if std::env::var_os(CHILD).is_some() {
+        let mock = Mock::new(|_, _| success());
+        let client = OpenAiClient::new(&configuration(&mock, "vllm")).unwrap();
+        assert_eq!(client.generate(&request(), validate_ids).unwrap(), valid());
+        assert_eq!(mock.requests().len(), 1);
+        return;
+    }
+
+    let empty = tempfile::tempdir().unwrap();
+    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", proxy.local_addr().unwrap());
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "configured_inference_is_independent_of_system_roots_and_proxy",
+        ])
+        .env(CHILD, "1")
+        .env("SSL_CERT_FILE", "/dev/null")
+        .env("SSL_CERT_DIR", empty.path())
+        .env("http_proxy", &url)
+        .env("HTTP_PROXY", &url)
+        .env_remove("no_proxy")
+        .env_remove("NO_PROXY")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 #[test]
 fn loopback_inference_without_a_key_omits_authorization() {
     let mock = Mock::new(|_, _| success());
